@@ -206,6 +206,11 @@ function parseStoreTitleAndAuthor(rawTitle = '', rawDesc = '', hint = {}) {
   return { title: t, author, bookSubtype: detectedSubtype };
 }
 
+function isValidCoverImg(u = '') {
+  if (!u || !/^https?:\/\//i.test(u)) return false;
+  return !/\/logos?\/|logo[-_]|planeta-de-libros-desktop|favicon|sprite|default-cover|\/assets\/images\/|\.svg(\?|$)/i.test(u);
+}
+
 async function fetchJsonLinkMeta(hint) {
   if (!hint.url) return null;
   try {
@@ -217,7 +222,7 @@ async function fetchJsonLinkMeta(hint) {
     clearTimeout(timer);
     if (!res.ok) return null;
     const d = await res.json();
-    const coverUrl = (Array.isArray(d.images) && d.images.find((u) => /^https?:\/\//i.test(u) && !/favicon|logo|sprite|icon/i.test(u))) || '';
+    const coverUrl = (Array.isArray(d.images) && d.images.find((u) => isValidCoverImg(u))) || '';
     const parsed = parseStoreTitleAndAuthor(d.title || hint.displayTitle || '', d.description || '', hint);
     if (!parsed.title && !coverUrl) return null;
     return {
@@ -255,7 +260,7 @@ async function fetchMicrolinkMeta(hint) {
     const author = parsed.author || cleanMetaAuthor;
     const subtitle = [author, hint.publisher || (d.publisher && !/planetadelibros/i.test(d.publisher) ? d.publisher : '')].filter(Boolean).join(' · ');
     const coverUrl = d.image?.url || '';
-    const validCover = coverUrl && /^https?:\/\//i.test(coverUrl) && !/favicon|logo/i.test(coverUrl) ? coverUrl : '';
+    const validCover = isValidCoverImg(coverUrl) ? coverUrl : '';
 
     if (!parsed.title) return null;
     return {
@@ -448,7 +453,7 @@ function mapCatalogEntry(it) {
     bookSubtype: it.bookSubtype || '',
     price: it.price !== null && it.price !== undefined ? Number(it.price) : null,
     isbn: it.isbn || '',
-    coverUrl: it.coverUrl || '',
+    coverUrl: isValidCoverImg(it.coverUrl || '') ? it.coverUrl : '',
     notes: [it.synopsis || '', it.isbn ? `ISBN: ${it.isbn}` : '', it.url ? `Ficha: ${it.url}` : ''].filter(Boolean).join('\n\n'),
     link: it.url || '',
     releaseDate: it.releaseDate || '',

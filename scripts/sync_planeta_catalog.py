@@ -126,6 +126,74 @@ def parse_json_ld_books(page_html: str) -> list[dict]:
     return items
 
 
+PORTADA_ABS_RE = re.compile(
+    r'https?://(?:www\.)?planetadelibros\.com/usuaris/libros/thumbs/[^"\'\s<>)]+\.(?:webp|jpe?g|png)',
+    re.I,
+)
+PORTADA_REL_RE = re.compile(
+    r'(/usuaris/libros/thumbs/[^"\'\s<>)]+\.(?:webp|jpe?g|png))',
+    re.I,
+)
+PORTADA_FOTOS_RE = re.compile(
+    r'https?://(?:www\.)?planetadelibros\.com/usuaris/libros/fotos/[^"\'\s<>)]+\.(?:webp|jpe?g|png)',
+    re.I,
+)
+
+
+def is_valid_cover_url(url: str) -> bool:
+    if not url:
+        return False
+    low = url.lower()
+    if any(bad in low for bad in [
+        "/logos/", "logo_", "logo-", "planeta-de-libros-desktop",
+        "favicon", "sprite", "default-cover", "/assets/images/", ".svg"
+    ]):
+        return False
+    return low.startswith("http://") or low.startswith("https://")
+
+
+def pick_best_planeta_cover(page_html: str) -> str:
+    candidates: list[str] = []
+    candidates.extend(PORTADA_ABS_RE.findall(page_html))
+    candidates.extend("https://www.planetadelibros.com" + p for p in PORTADA_REL_RE.findall(page_html))
+    candidates.extend(PORTADA_FOTOS_RE.findall(page_html))
+
+    # Deduplicate keeping only real cover images
+    unique: list[str] = []
+    seen: set[str] = set()
+    for c in candidates:
+        c = c.replace("\\/", "/").strip()
+        if c not in seen and is_valid_cover_url(c):
+            seen.add(c)
+            unique.append(c)
+
+    if not unique:
+        return ""
+
+    def score(u: str) -> int:
+        s = 0
+        low = u.lower()
+        if "portada_" in low:
+            s += 100
+        if "d_1200_1200" in low:
+            s += 50
+        elif "d_600" in low or "d_800" in low or "d_900" in low:
+            s += 35
+        elif "d_310" in low or "d_400" in low:
+            s += 20
+        if low.endswith(".webp"):
+            s += 10
+        elif low.endswith(".jpg") or low.endswith(".jpeg"):
+            s += 8
+        # Prefer cover matching the first path over contraportada/interior
+        if "contraportada" in low or "interior" in low or "detalle" in low:
+            s -= 80
+        return s
+
+    unique.sort(key=score, reverse=True)
+    return unique[0]
+
+
 def parse_book_page(url: str, page_html: str) -> dict | None:
     meta = extract_meta_map(page_html)
     ld_nodes = parse_json_ld_books(page_html)
@@ -208,12 +276,17 @@ def parse_book_page(url: str, page_html: str) -> dict | None:
             except ValueError:
                 pass
 
-    if cover_url.startswith("//"):
-        cover_url = "https:" + cover_url
-    elif cover_url.startswith("/"):
-        cover_url = "https://www.planetadelibros.com" + cover_url
-    if any(bad in cover_url.lower() for bad in ["favicon", "logo_planeta", "default-cover"]):
-        cover_url = ""
+    # 1. Always prefer the REAL Planeta de Libros cover image from /usuaris/libros/thumbs/...
+    real_cover = pick_best_planeta_cover(page_html)
+    if real_cover:
+        cover_url = real_cover
+    else:
+        if cover_url.startswith("//"):
+            cover_url = "https:" + cover_url
+        elif cover_url.startswith("/"):
+            cover_url = "https://www.planetadelibros.com" + cover_url
+        if not is_valid_cover_url(cover_url):
+            cover_url = ""
 
     item_type, book_subtype = classify_item(title, raw_title, url, description)
 
@@ -332,7 +405,8 @@ def main() -> int:
     added_or_updated = 0
     for url in discovered:
         prev = by_url.get(url)
-        if prev and prev.get("coverUrl") and prev.get("author") and prev.get("price") is not None:
+        # Re-fetch any entry missing a REAL cover (including old broken logo SVGs!)
+        if prev and is_valid_cover_url(prev.get("coverUrl", "")) and prev.get("author") and prev.get("price") is not None:
             continue
         if fetched_count >= MAX_NEW_DETAILS:
             break
@@ -348,6 +422,23 @@ def main() -> int:
         except Exception as exc:
             print(f"[warn] Fallo ficha {url}: {exc}", file=sys.stderr)
         time.sleep(DELAY_SEC)
+
+    # Also repair existing cached items that previously saved a logo SVG instead of a real cover
+    for url, prev in list(by_url.items()):
+        if fetched_count >= MAX_NEW_DETAILS:
+            break
+        if prev and not is_valid_cover_url(prev.get("coverUrl", "")) and url not in discovered:
+            try:
+                page_html = fetch_text(url, timeout=18)
+                parsed = parse_book_page(url, page_html)
+                fetched_count += 1
+                if parsed:
+                    by_url[url] = parsed
+                    added_or_updated += 1
+                    print(f"[fix] {parsed['title']} -> {parsed['coverUrl']}")
+            except Exception as exc:
+                print(f"[warn] Fallo reparando {url}: {exc}", file=sys.stderr)
+            time.sleep(DELAY_SEC)
 
     items = list(by_url.values())
     items.sort(key=lambda x: (x.get("releaseDate") or "0000-00-00", x.get("title") or ""), reverse=True)

@@ -24,7 +24,7 @@ jobs:
       - name: Sync Star Wars catalog from Planeta de Libros
         env:
           MAX_PAGES: "10"
-          MAX_DETAILS: "220"
+          MAX_DETAILS: "260"
         run: python scripts/sync_planeta_catalog.py
 
       - name: Commit updated catalog if changed
