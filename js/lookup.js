@@ -72,6 +72,7 @@ export function extractHintFromUrl(raw = '') {
     .replace(/\.(html?|php|aspx?)$/i, '')
     .replace(/^\d+[-_]+/, '')
     .replace(/[-_]+/g, ' ')
+    .replace(/^(libro|libros|comic|comics|novela|novelas|pelicula|producto|articulo|comprar)\s+/i, '')
     .replace(/\b(tapa dura|tapa blanda|rustica|rústica|edicion|edición|especial|ebook|kindle|isbn)\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
