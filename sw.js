@@ -1,14 +1,15 @@
-const CACHE_NAME = 'cantina-tatooine-2027-v6';
+const CACHE_NAME = 'cantina-tatooine-2027-v7';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=6',
+  './styles.css?v=7',
   './manifest.json',
   './js/icons.js',
+  './js/lookup.js',
   './js/store.js',
   './js/sync.js',
   './js/recap.js',
-  './js/app.js?v=6',
+  './js/app.js?v=7',
   './icons/icon.svg',
   './icons/icon-180.png',
   './icons/icon-192.png',

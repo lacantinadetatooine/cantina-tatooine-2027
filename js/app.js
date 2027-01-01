@@ -16,6 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
+import { lookupMediaData, isProbablyImageUrl } from './lookup.js';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO REBELDE' },
@@ -1278,6 +1279,19 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
           </div>
         ` : ''}
 
+        ${(isComic || isBook) ? `
+          <!-- Smart Auto-fill from Title, ISBN or Store URL -->
+          <div class="lookup-box">
+            <div class="lookup-head">${icon('sparkles', 14)} Autocompletar datos (título, ISBN o enlace)</div>
+            <div class="lookup-row">
+              <input class="input" type="text" id="lookupQueryInput" placeholder="Ej: The Art of Andor, 978841341..., o pega enlace de tienda">
+              <button type="button" class="btn btn-primary btn-sm" id="lookupRunBtn" style="height:40px">${icon('search', 14)} Buscar</button>
+            </div>
+            <div class="lookup-note" id="lookupStatus">Pega un enlace de Google Books, Amazon, Casa del Libro, FNAC o escribe título/ISBN para rellenar portada, autor y título. El precio lo pones tú manual.</div>
+            <div class="lookup-results hidden" id="lookupResults"></div>
+          </div>
+        ` : ''}
+
         <!-- Cover picker (URL or Upload) -->
         <div class="cover-picker">
           <div class="cover-preview" id="coverPreviewBox">
@@ -1465,7 +1479,91 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       renderForm();
     });
 
-    // Live URL preview
+    // Smart Auto-fill search (Title, ISBN or Book/Comic URL)
+    const runLookup = async (rawVal) => {
+      const q = String(rawVal ?? sheet.querySelector('#lookupQueryInput')?.value ?? '').trim();
+      const statusEl = sheet.querySelector('#lookupStatus');
+      const resultsEl = sheet.querySelector('#lookupResults');
+      if (!q || !statusEl || !resultsEl) return;
+
+      statusEl.textContent = 'Buscando en Google Books y Open Library…';
+      resultsEl.classList.add('hidden');
+      resultsEl.innerHTML = '';
+
+      try {
+        const { hint, results } = await lookupMediaData(q);
+        if (!results.length) {
+          statusEl.textContent = hint.kind === 'unknown_url'
+            ? 'Esa URL no incluye ISBN ni título legible. Prueba a escribir el nombre del libro o su ISBN.'
+            : `No se encontraron resultados para "${hint.query || q}". Prueba solo con el título o el ISBN.`;
+          return;
+        }
+
+        statusEl.textContent = `Encontramos ${results.length} coincidencia(s)${hint.kind === 'isbn' ? ` (ISBN ${hint.isbn})` : hint.kind === 'slug' ? ` desde el enlace ("${hint.query}")` : ''}. Pulsa una para rellenar:`;
+        resultsEl.innerHTML = results.map((r, idx) => `
+          <button type="button" class="lookup-item" data-pick-result="${idx}">
+            ${r.coverUrl ? `<img src="${esc(r.coverUrl)}" alt="${esc(r.title)}" loading="lazy">` : `<div class="lookup-item-ph">${icon('book', 18)}</div>`}
+            <div class="lookup-item-info">
+              <strong>${esc(r.title)}</strong>
+              <small>${esc(r.subtitle || r.source)}${r.year ? ` · ${r.year}` : ''}</small>
+            </div>
+            <span class="btn btn-sm btn-secondary" style="pointer-events:none">Usar</span>
+          </button>
+        `).join('');
+        resultsEl.classList.remove('hidden');
+
+        resultsEl.querySelectorAll('[data-pick-result]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const picked = results[Number(btn.dataset.pickResult)];
+            if (!picked) return;
+            const titleEl = sheet.querySelector('#fTitle');
+            const subEl = sheet.querySelector('#fSubtitle');
+            const notesEl = sheet.querySelector('#fNotes');
+            if (titleEl) titleEl.value = picked.title;
+            if (subEl && picked.subtitle) subEl.value = picked.subtitle;
+            if (notesEl && !notesEl.value.trim() && picked.notes) notesEl.value = picked.notes;
+            if (picked.coverUrl) {
+              state.coverUrl = picked.coverUrl;
+              state.coverSource = 'url';
+              state.coverMode = 'url';
+              const box = sheet.querySelector('#coverPreviewBox');
+              const urlInp = sheet.querySelector('#fCoverUrl');
+              const cHint = sheet.querySelector('#coverHint');
+              if (box) box.innerHTML = `<img src="${esc(picked.coverUrl)}" alt="Vista previa">`;
+              if (urlInp) urlInp.value = picked.coverUrl;
+              if (cHint) cHint.textContent = `Portada cargada desde ${picked.source}.`;
+            }
+            statusEl.textContent = `Datos aplicados desde ${picked.source}. Ya puedes ajustar precio o guardar.`;
+            resultsEl.classList.add('hidden');
+            showToast('Datos y portada rellenados.', 'sage');
+          });
+        });
+      } catch {
+        statusEl.textContent = 'No se pudo consultar la base de libros ahora mismo. Comprueba tu conexión.';
+      }
+    };
+
+    const lookupBtn = sheet.querySelector('#lookupRunBtn');
+    const lookupInput = sheet.querySelector('#lookupQueryInput');
+    if (lookupBtn) {
+      lookupBtn.addEventListener('click', () => runLookup());
+    }
+    if (lookupInput) {
+      lookupInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runLookup();
+        }
+      });
+      lookupInput.addEventListener('paste', () => {
+        setTimeout(() => {
+          const val = lookupInput.value.trim();
+          if (/^https?:\/\//i.test(val)) runLookup(val);
+        }, 60);
+      });
+    }
+
+    // Live URL preview (and auto-detect webpage URLs mistakenly pasted as cover images!)
     const urlInput = sheet.querySelector('#fCoverUrl');
     if (urlInput) {
       urlInput.addEventListener('input', () => {
@@ -1479,6 +1577,19 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
           hint.textContent = 'Ideal para coger portadas directamente de internet.';
           return;
         }
+        // If user pastes a store/page URL (not an image), offer 1-click lookup!
+        if (/^https?:\/\//i.test(val) && !isProbablyImageUrl(val) && (isComic || isBook)) {
+          box.innerHTML = icon('link', 24);
+          hint.innerHTML = 'Parece el enlace de una página, no una imagen directa. <button type="button" id="redirectToLookupBtn" style="color:var(--rebel);font-weight:700;text-decoration:underline;cursor:pointer">Buscar datos de este enlace</button>';
+          hint.querySelector('#redirectToLookupBtn')?.addEventListener('click', () => {
+            if (lookupInput) lookupInput.value = val;
+            urlInput.value = '';
+            state.coverUrl = '';
+            state.coverSource = null;
+            runLookup(val);
+          });
+          return;
+        }
         const img = new Image();
         img.onload = () => {
           box.innerHTML = `<img src="${esc(val)}" alt="Vista previa">`;
@@ -1486,7 +1597,18 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         };
         img.onerror = () => {
           box.innerHTML = icon('image', 28);
-          hint.textContent = 'No se pudo cargar esa imagen. Comprueba el enlace directo.';
+          if ((isComic || isBook) && /^https?:\/\//i.test(val)) {
+            hint.innerHTML = 'No es un enlace directo de imagen. <button type="button" id="redirectToLookupBtn" style="color:var(--rebel);font-weight:700;text-decoration:underline;cursor:pointer">Buscar datos del libro</button>';
+            hint.querySelector('#redirectToLookupBtn')?.addEventListener('click', () => {
+              if (lookupInput) lookupInput.value = val;
+              urlInput.value = '';
+              state.coverUrl = '';
+              state.coverSource = null;
+              runLookup(val);
+            });
+          } else {
+            hint.textContent = 'No se pudo cargar esa imagen. Comprueba el enlace directo.';
+          }
         };
         img.src = val;
       });
