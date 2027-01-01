@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=17';
+import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=18';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
@@ -1580,11 +1580,12 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       const hits = await searchPlanetaCatalog(rawQ, state.type);
       if (mySeq !== lookupSeq || !document.body.contains(resultsEl)) return;
       if (hits.length) {
-        statusEl.textContent = `${hits.length} opción(es) en el catálogo de Planeta Cómic. Toca la portada que tienes:`;
+        const label = state.type === 'book' ? 'libro(s)' : 'cómic(s)';
+        statusEl.textContent = `${hits.length} ${label} en el catálogo de Planeta Cómic. Toca la portada que tienes:`;
         renderLookupCards(hits);
       } else {
         resultsEl.classList.add('hidden');
-        statusEl.textContent = 'No aparece en el catálogo local de Planeta. Pulsa «Buscar» para ampliar a Google Books y Open Library.';
+        statusEl.textContent = `No aparece en ${state.type === 'book' ? 'Libros' : 'Cómics'} de Planeta Cómic. Pulsa «Buscar» para ampliar a Google Books y Open Library.`;
       }
     };
 
@@ -1603,7 +1604,7 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         const isUrl = /^https?:\/\//i.test(q);
         const [catalogHits, webRes] = await Promise.all([
           isUrl ? Promise.resolve([]) : searchPlanetaCatalog(q, state.type),
-          lookupMediaData(q)
+          state.type === 'comic' && !isUrl ? Promise.resolve({ results: [] }) : lookupMediaData(q)
         ]);
         if (mySeq !== lookupSeq || !document.body.contains(resultsEl)) return;
 

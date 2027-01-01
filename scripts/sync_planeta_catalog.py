@@ -85,16 +85,20 @@ def strip_format_tags(title: str) -> str:
 
 
 def classify_item(title: str, raw_title: str, url: str, description: str) -> tuple[str, str]:
-    blob = f"{title} {raw_title} {url} {description}".lower()
-    if any(k in blob for k in ["the art of", "el arte de", "libro de arte", "concept art", "ilustraciones de"]):
+    title_blob = f"{title} {raw_title} {url}".lower()
+    if any(k in title_blob for k in ["the art of", "el arte de", "arte en imágenes", "arte en imagenes", "libro de arte", "concept art", "ilustraciones de", "artbook"]):
         return "book", "arte"
-    if any(k in blob for k in ["diccionario visual", "enciclopedia", "guía ilustrada", "guia ilustrada", "archivos de la", "atlas", "cronología", "cronologia", "manual de", "año a año"]):
+    if any(k in title_blob for k in ["diccionario visual", "enciclopedia", "guía ilustrada", "guia ilustrada", "archivos de la", "atlas galáctico", "atlas galactico", "cronología", "cronologia", "manual de", "año a año", "artefactos jedi"]):
         return "book", "estudio"
-    if any(k in blob for k in ["(novela)", "-novela/", "novela oficial", "trilogía", "trilogia"]):
+    if any(k in title_blob for k in ["colorear", "cuentos de", "cuentos para", "dónde está", "donde esta", "dónde están", "donde estan", "libro de actividades", "pegatinas"]):
+        return "book", "otros"
+    if any(k in title_blob for k in ["(novela)", "-novela/", "la novela", "novela oficial"]):
         return "book", "novela"
-    if any(k in blob for k in ["cómic", "comic", "grapa", "tomo marvel", "comics-leyendas", "manga", "darth vader nº", "doctora aphra nº", "cazarrecompensas nº", "the high republic nº"]):
+    if any(k in title_blob for k in ["cómic", "comic", "grapa", "integral", "tomo marvel", "comics-leyendas", "(leyendas)", "manga", "era de la rebelión", "era de la republica", "era de la república"]):
         return "comic", ""
-    if "novela" in blob:
+    # Check description only if title itself wasn't definitive
+    desc_l = description.lower()
+    if "novela" in desc_l and not any(k in desc_l for k in ["cómic", "comic", "grapa", "viñeta", "recopilatorio", "números"]):
         return "book", "novela"
     return "comic", ""
 

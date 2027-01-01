@@ -410,7 +410,10 @@ export async function searchPlanetaCatalog(query = '', typeFilter = null) {
   const q = norm(query).trim();
   const tokens = q.split(/\s+/).filter((t) => t.length > 1);
 
-  let pool = cat.items;
+  // Strictly separate comics vs books so comics never appear in Libros and vice versa!
+  let pool = (typeFilter === 'comic' || typeFilter === 'book')
+    ? cat.items.filter((it) => it.type === typeFilter)
+    : cat.items;
   if (!tokens.length) {
     // When empty, return latest releases with covers first
     return [...pool]
