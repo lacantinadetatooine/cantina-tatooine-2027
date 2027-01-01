@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=11';
+import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=12';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
@@ -1313,16 +1313,19 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
               <button type="button" class="${state.coverMode === 'upload' ? 'active' : ''}" data-cover-mode="upload">${icon('upload', 14)} Subir foto</button>
             </div>
             ${state.coverMode === 'url' ? `
-              <input class="input" type="url" id="fCoverUrl" placeholder="Pega aquí la URL de la portada (https://…)" value="${esc(state.coverSource === 'url' ? state.coverUrl : '')}">
-              <small style="font-size:11.5px;color:var(--text-muted)" id="coverHint">Ideal para coger portadas directamente de internet.</small>
+              <input class="input" type="url" id="fCoverUrl" placeholder="Pega URL directa de la imagen o pulsa Ctrl+V con una foto copiada" value="${esc(state.coverSource === 'url' ? state.coverUrl : '')}">
+              <small style="font-size:11.5px;color:var(--text-muted)" id="coverHint">Tip: clic derecho → «Copiar imagen» en la web y pulsa <strong>Ctrl+V</strong> aquí.</small>
             ` : `
               <label class="drop-zone" id="coverDropZone">
-                <strong>Toca para elegir foto</strong> o arrástrala aquí
+                <strong>Toca para elegir foto</strong>, arrástrala o pulsa Ctrl+V
                 <input type="file" accept="image/*" id="fCoverFile" hidden>
               </label>
               <small style="font-size:11.5px;color:var(--text-muted)" id="coverHint">${cloudSync.user ? 'Se subirá a tu nube Supabase.' : 'Se comprimirá y guardará en tu dispositivo.'}</small>
             `}
-            ${state.coverUrl ? `<button type="button" class="btn btn-sm btn-ghost" style="align-self:flex-start" id="removeCoverBtn">Quitar portada</button>` : ''}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              ${(isComic || isBook) ? `<button type="button" class="btn btn-sm btn-secondary" id="findCoverImagesBtn">${icon('search', 13)} Buscar portada</button>` : ''}
+              ${state.coverUrl ? `<button type="button" class="btn btn-sm btn-ghost" id="removeCoverBtn">Quitar portada</button>` : ''}
+            </div>
           </div>
         </div>
 
@@ -1486,6 +1489,12 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       renderForm();
     });
 
+    sheet.querySelector('#findCoverImagesBtn')?.addEventListener('click', () => {
+      const tVal = sheet.querySelector('#fTitle')?.value.trim() || sheet.querySelector('#lookupQueryInput')?.value.trim() || 'Star Wars portada';
+      const q = encodeURIComponent(`${tVal} portada`);
+      window.open(`https://www.google.com/search?tbm=isch&q=${q}`, '_blank', 'noopener');
+    });
+
     // Smart Auto-fill search (Title, ISBN or Book/Comic URL)
     const runLookup = async (rawVal) => {
       const q = String(rawVal ?? sheet.querySelector('#lookupQueryInput')?.value ?? '').trim();
@@ -1639,8 +1648,11 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         const res = await cloudSync.uploadCoverImage(file);
         state.coverUrl = res.url;
         state.coverSource = 'upload';
-        renderForm();
-        showToast(res.storage === 'supabase' ? 'Portada subida a tu nube Supabase.' : 'Portada añadida localmente.', 'sage');
+        // Update preview in-place so auto-filled title/author/store are NOT wiped!
+        const box = sheet.querySelector('#coverPreviewBox');
+        if (box) box.innerHTML = `<img src="${esc(res.url)}" alt="Vista previa">`;
+        if (hint) hint.textContent = res.storage === 'supabase' ? 'Portada subida a tu nube Supabase.' : 'Portada pegada y optimizada en tu dispositivo.';
+        showToast(res.storage === 'supabase' ? 'Portada subida a tu nube Supabase.' : 'Portada añadida.', 'sage');
       } catch {
         showToast('No se pudo procesar la imagen.', 'error');
       }
@@ -1658,6 +1670,25 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         e.preventDefault();
         dz.classList.remove('dragover');
         handleFile(e.dataTransfer?.files?.[0]);
+      });
+    }
+
+    // Paste copied image directly from clipboard (Ctrl+V) inside modal!
+    const formEl = sheet.querySelector('#itemForm');
+    if (formEl) {
+      formEl.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const it of items) {
+          if (it.type && it.type.startsWith('image/')) {
+            const file = it.getAsFile();
+            if (file) {
+              e.preventDefault();
+              handleFile(file);
+              return;
+            }
+          }
+        }
       });
     }
 

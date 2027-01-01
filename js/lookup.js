@@ -155,12 +155,42 @@ function extractAuthorFromDesc(desc = '') {
   return m ? m[1] : '';
 }
 
+async function fetchJsonLinkMeta(hint) {
+  if (!hint.url) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(`https://jsonlink.io/api/extract?url=${encodeURIComponent(hint.url)}`, {
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const d = await res.json();
+    const coverUrl = (Array.isArray(d.images) && d.images.find((u) => /^https?:\/\//i.test(u) && !/favicon|logo|sprite|icon/i.test(u))) || '';
+    const cleanTitle = cleanStoreTitle(d.title || hint.displayTitle || '');
+    if (!cleanTitle && !coverUrl) return null;
+    const author = extractAuthorFromDesc(d.description || '');
+    return {
+      source: hint.store || 'Enlace web',
+      title: cleanTitle || hint.displayTitle,
+      subtitle: [author, hint.publisher || ''].filter(Boolean).join(' · '),
+      store: hint.store || '',
+      coverUrl,
+      bookSubtype: hint.subtypeHint || detectBookSubtypeFromText(cleanTitle + ' ' + (d.description || '')),
+      notes: d.description ? String(d.description).slice(0, 320) : '',
+      link: hint.url
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchMicrolinkMeta(hint) {
   if (!hint.url) return null;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5500);
-    const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(hint.url)}`, {
+    const timer = setTimeout(() => controller.abort(), 9000);
+    const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(hint.url)}&meta=true`, {
       signal: controller.signal
     });
     clearTimeout(timer);
@@ -172,7 +202,7 @@ async function fetchMicrolinkMeta(hint) {
     const cleanTitle = cleanStoreTitle(d.title || hint.displayTitle || '');
     const author = d.author || extractAuthorFromDesc(d.description || '');
     const subtitle = [author, hint.publisher || d.publisher || ''].filter(Boolean).join(' · ');
-    const coverUrl = d.image?.url || d.logo?.url || '';
+    const coverUrl = d.image?.url || '';
     const validCover = coverUrl && /^https?:\/\//i.test(coverUrl) && !/favicon|logo/i.test(coverUrl) ? coverUrl : '';
 
     if (!cleanTitle) return null;
@@ -284,10 +314,11 @@ export async function lookupMediaData(rawInput) {
     return { hint, results: dedupeAndSort(collected) };
   }
 
-  // 2. When a real webpage URL is pasted, try OpenGraph metadata via Microlink in parallel!
+  // 2. When a real webpage URL is pasted, try OpenGraph metadata via Microlink & JsonLink in parallel!
   const tasks = [];
   if (hint.url) {
     tasks.push(fetchMicrolinkMeta(hint).then((m) => (m ? [m] : [])));
+    tasks.push(fetchJsonLinkMeta(hint).then((m) => (m ? [m] : [])));
   }
 
   if (hint.isbn) {
