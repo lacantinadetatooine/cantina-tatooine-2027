@@ -1,14 +1,14 @@
-const CACHE_NAME = 'cantina-tatooine-2027-v5';
+const CACHE_NAME = 'cantina-tatooine-2027-v6';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=6',
   './manifest.json',
   './js/icons.js',
   './js/store.js',
   './js/sync.js',
   './js/recap.js',
-  './js/app.js',
+  './js/app.js?v=6',
   './icons/icon.svg',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -56,21 +56,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin assets: stale-while-revalidate
+  // Same-origin assets: network-first with cache revalidation so theme updates show immediately
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        const networkFetch = fetch(req)
-          .then((res) => {
-            if (res && res.status === 200) {
-              const clone = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || networkFetch;
-      })
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
     );
   }
 });
