@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=10';
+import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=11';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
@@ -1506,7 +1506,9 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
           return;
         }
 
-        statusEl.textContent = `Encontramos ${results.length} coincidencia(s)${hint.kind === 'isbn' ? ` (ISBN ${hint.isbn})` : hint.kind === 'slug' ? ` desde el enlace ("${hint.query}")` : ''}. Pulsa una para rellenar:`;
+        statusEl.textContent = results.length === 1 && results[0].isUrlFallback
+          ? 'Libro muy reciente (aún sin ficha en bases públicas). Ya puedes rellenar título, tienda y tipo desde el enlace y añadir la portada.'
+          : `Encontramos ${results.length} coincidencia(s)${hint.kind === 'isbn' ? ` (ISBN ${hint.isbn})` : hint.store ? ` · ${hint.store}` : ''}. Pulsa una para rellenar:`;
         resultsEl.innerHTML = results.map((r, idx) => `
           <button type="button" class="lookup-item" data-pick-result="${idx}">
             ${r.coverUrl ? `<img src="${esc(r.coverUrl)}" alt="${esc(r.title)}" loading="lazy">` : `<div class="lookup-item-ph">${icon('book', 18)}</div>`}
@@ -1526,8 +1528,12 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
             const titleEl = sheet.querySelector('#fTitle');
             const subEl = sheet.querySelector('#fSubtitle');
             const notesEl = sheet.querySelector('#fNotes');
+            const storeEl = sheet.querySelector('#fStore');
+            const subtypeEl = sheet.querySelector('#fBookSubtype');
             if (titleEl) titleEl.value = picked.title;
             if (subEl && picked.subtitle) subEl.value = picked.subtitle;
+            if (storeEl && !storeEl.value.trim() && picked.store) storeEl.value = picked.store;
+            if (subtypeEl && picked.bookSubtype) subtypeEl.value = picked.bookSubtype;
             if (notesEl && !notesEl.value.trim() && picked.notes) notesEl.value = picked.notes;
             if (picked.coverUrl) {
               state.coverUrl = picked.coverUrl;
