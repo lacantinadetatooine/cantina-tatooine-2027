@@ -1,15 +1,15 @@
-const CACHE_NAME = 'cantina-tatooine-2027-v8';
+const CACHE_NAME = 'cantina-tatooine-2027-v9';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=8',
+  './styles.css?v=9',
   './manifest.json',
   './js/icons.js',
-  './js/lookup.js',
+  './js/lookup.js?v=9',
   './js/store.js',
   './js/sync.js',
   './js/recap.js',
-  './js/app.js?v=8',
+  './js/app.js?v=9',
   './icons/icon.svg',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -43,10 +43,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin navigation: network-first with cached fallback
+  // Same-origin navigation: network-first bypassing HTTP cache
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
