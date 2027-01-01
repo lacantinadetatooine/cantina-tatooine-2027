@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
 Sincronizador automático del catálogo Star Wars de Planeta Cómic (planetadelibros.com)
-para La Cantina de Tatooine · Datapad 2027.
+usando sitemaps oficiales + extracción JSON-LD/OpenGraph.
 
 Solo usa librería estándar de Python (sin dependencias externas).
-Actualiza data/planeta-starwars-catalog.json de forma incremental sin perder registros previos.
+Actualiza data/planeta-starwars-catalog.json de forma incremental.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 import html
 import json
 import os
@@ -26,60 +27,41 @@ OUT_FILE = ROOT / "data" / "planeta-starwars-catalog.json"
 
 HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "Mozilla/5.0 (X11; Linux x86_64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/128.0.0.0 Safari/537.36"
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "es-ES,es;q=0.9",
+    "Accept-Encoding": "gzip, identity",
 }
 
-COLLECTION_URLS = [
-    # Buscador principal ordenado por novedades
-    "https://www.planetadelibros.com/buscar/?q=star+wars&ord=fecha_desc",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+novela",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+comic",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+alta+republica",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+darth+vader",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+arte",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+guia",
-    "https://www.planetadelibros.com/buscar/?q=star+wars+leyendas",
-    # Colecciones oficiales
-    "https://www.planetadelibros.com/coleccion-star-wars-novelas",
-    "https://www.planetadelibros.com/coleccion-star-wars-comics-tomo-marvel",
-    "https://www.planetadelibros.com/coleccion-star-wars-comics-leyendas",
-    "https://www.planetadelibros.com/coleccion-star-wars-guias-ilustradas",
-    "https://www.planetadelibros.com/coleccion-star-wars-comics-grapa-marvel",
-    "https://www.planetadelibros.com/coleccion-star-wars-manga",
-]
+MAX_NEW_DETAILS = int(os.environ.get("MAX_DETAILS", "220"))
+DELAY_SEC = float(os.environ.get("DELAY_SEC", "0.22"))
 
-MAX_PAGES_PER_SOURCE = int(os.environ.get("MAX_PAGES", "8"))
-MAX_NEW_DETAILS = int(os.environ.get("MAX_DETAILS", "180"))
-DELAY_SEC = 0.25
-
-BOOK_LINK_RE = re.compile(
-    r'href=["\'](https?://(?:www\.)?planetadelibros\.com/libro-[^"\'#?]+/\d+|/libro-[^"\'#?]+/\d+)["\']',
-    re.I,
-)
-JSON_LD_RE = re.compile(
-    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-    re.I | re.S,
-)
-META_RE = re.compile(
-    r'<meta[^>]+(?:property|name)=["\']([^"\']+)["\'][^>]+content=["\']([^"\']*)["\']',
-    re.I,
-)
-META_REV_RE = re.compile(
-    r'<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:property|name)=["\']([^"\']+)["\']',
-    re.I,
-)
+SITEMAP_LOC_RE = re.compile(r"<loc>\s*(https?://[^<\s]+)\s*</loc>", re.I)
+BOOK_URL_RE = re.compile(r"^https?://(?:www\.)?planetadelibros\.com/libro-[^?#]*star-wars[^?#]*/\d+/?$", re.I)
+BOOK_LINK_HTML_RE = re.compile(r'href=["\'](https?://(?:www\.)?planetadelibros\.com/libro-[^"\'#?]+/\d+|/libro-[^"\'#?]+/\d+)["\']', re.I)
+JSON_LD_RE = re.compile(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.I | re.S)
+META_RE = re.compile(r'<meta[^>]+(?:property|name)=["\']([^"\']+)["\'][^>]+content=["\']([^"\']*)["\']', re.I)
+META_REV_RE = re.compile(r'<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:property|name)=["\']([^"\']+)["\']', re.I)
 
 
-def fetch_html(url: str, timeout: int = 18) -> str:
+def fetch_bytes(url: str, timeout: int = 20) -> bytes:
     req = urllib.request.Request(url, headers=HEADERS)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-        return raw.decode("utf-8", errors="replace")
+        data = resp.read()
+        enc = resp.headers.get("Content-Encoding", "").lower()
+        if "gzip" in enc or url.lower().endswith(".gz"):
+            try:
+                data = gzip.decompress(data)
+            except Exception:
+                pass
+        return data
+
+
+def fetch_text(url: str, timeout: int = 20) -> str:
+    return fetch_bytes(url, timeout=timeout).decode("utf-8", errors="replace")
 
 
 def clean_text(s: str) -> str:
@@ -112,7 +94,6 @@ def classify_item(title: str, raw_title: str, url: str, description: str) -> tup
         return "book", "novela"
     if any(k in blob for k in ["cómic", "comic", "grapa", "tomo marvel", "comics-leyendas", "manga", "darth vader nº", "doctora aphra nº", "cazarrecompensas nº", "the high republic nº"]):
         return "comic", ""
-    # Default heuristic: Planeta Cómic Star Wars without "novela" is often a comic
     if "novela" in blob:
         return "book", "novela"
     return "comic", ""
@@ -199,7 +180,6 @@ def parse_book_page(url: str, page_html: str) -> dict | None:
                 except ValueError:
                     pass
 
-    # Fallback title/author split if og:title has "Title (novela) - Author | Planetadelibros"
     title_clean = re.sub(r"\s*[|·]\s*planetadelibros.*$", "", raw_title, flags=re.I).strip()
     if " - " in title_clean:
         parts = title_clean.split(" - ")
@@ -213,13 +193,11 @@ def parse_book_page(url: str, page_html: str) -> dict | None:
     if not title or "star wars" not in f"{title} {url}".lower():
         return None
 
-    # Fallback ISBN regex in HTML
     if not isbn:
         m_isbn = re.search(r"97[89][-\s]?\d{1,5}[-\s]?\d{1,7}[-\s]?\d{1,7}[-\s]?\d", page_html)
         if m_isbn:
             isbn = re.sub(r"[^0-9]", "", m_isbn.group(0))
 
-    # Fallback price regex in HTML
     if price is None:
         m_price = re.search(r"(\d{1,3}[.,]\d{2})\s*(?:€|&euro;)", page_html)
         if m_price:
@@ -230,7 +208,6 @@ def parse_book_page(url: str, page_html: str) -> dict | None:
             except ValueError:
                 pass
 
-    # Ensure https on cover URL and reject logos/placeholders
     if cover_url.startswith("//"):
         cover_url = "https:" + cover_url
     elif cover_url.startswith("/"):
@@ -256,42 +233,80 @@ def parse_book_page(url: str, page_html: str) -> dict | None:
     }
 
 
-def discover_urls() -> list[str]:
-    found: list[str] = []
-    seen: set[str] = set()
+def discover_from_sitemaps() -> list[str]:
+    roots = []
+    try:
+        robots = fetch_text("https://www.planetadelibros.com/robots.txt", timeout=15)
+        for line in robots.splitlines():
+            if line.lower().startswith("sitemap:"):
+                sm = line.split(":", 1)[1].strip()
+                if sm:
+                    roots.append(sm)
+        print(f"[robots] Sitemaps encontrados: {len(roots)} -> {roots[:6]}")
+    except Exception as exc:
+        print(f"[warn] robots.txt falló: {exc}", file=sys.stderr)
 
-    for base in COLLECTION_URLS:
-        for page in range(1, MAX_PAGES_PER_SOURCE + 1):
-            if "buscar/" in base:
-                sep = "&" if "?" in base else "?"
-                page_url = base if page == 1 else f"{base}{sep}pag={page}"
-            else:
-                page_url = base if page == 1 else f"{base}/pagina-{page}"
+    if not roots:
+        roots = [
+            "https://www.planetadelibros.com/sitemap.xml",
+            "https://www.planetadelibros.com/sitemap_index.xml",
+        ]
 
+    visited_sitemaps: set[str] = set()
+    queue = list(roots)
+    book_urls: set[str] = set()
+
+    while queue and len(visited_sitemaps) < 40:
+        sm_url = queue.pop(0)
+        if sm_url in visited_sitemaps:
+            continue
+        visited_sitemaps.add(sm_url)
+
+        try:
+            xml = fetch_text(sm_url, timeout=25)
+        except Exception as exc:
+            print(f"[warn] sitemap {sm_url} falló: {exc}", file=sys.stderr)
+            continue
+
+        locs = SITEMAP_LOC_RE.findall(xml)
+        sub_count = 0
+        sw_count = 0
+        for loc in locs:
+            low = loc.lower()
+            if (low.endswith(".xml") or low.endswith(".xml.gz")) and loc not in visited_sitemaps:
+                # Prioritize book/product/general sitemaps
+                if any(k in low for k in ["libro", "book", "product", "planeta", "sitemap", "index", "comic"]):
+                    queue.append(loc)
+                    sub_count += 1
+            elif "star-wars" in low and "/libro-" in low and BOOK_URL_RE.match(loc):
+                book_urls.add(loc)
+                sw_count += 1
+
+        print(f"[sitemap] {sm_url} -> {len(locs)} locs, {sub_count} sub-sitemaps, {sw_count} Star Wars")
+
+    # Fallback: direct crawl of Star Wars hub / search HTML if sitemaps returned 0
+    if not book_urls:
+        for test_url in [
+            "https://www.planetadelibros.com/seleccion-editorial/star-wars/111",
+            "https://www.planetadelibros.com/buscar/?q=star+wars",
+            "https://www.planetadelibros.com/libro-star-wars-honor-entre-ladrones-novela/435133",
+        ]:
             try:
-                body = fetch_html(page_url, timeout=15)
+                body = fetch_text(test_url, timeout=15)
+                print(f"[probe] {test_url} -> {len(body)} bytes, title={re.findall(r'<title[^>]*>(.*?)</title>', body, re.I|re.S)[:1]}")
+                for raw in BOOK_LINK_HTML_RE.findall(body):
+                    full = urllib.parse.urljoin("https://www.planetadelibros.com", raw)
+                    if "star-wars" in full.lower():
+                        book_urls.add(full)
             except Exception as exc:
-                print(f"[warn] No se pudo leer {page_url}: {exc}", file=sys.stderr)
-                break
+                print(f"[warn] probe {test_url} falló: {exc}", file=sys.stderr)
 
-            links = BOOK_LINK_RE.findall(body)
-            new_on_page = 0
-            for raw in links:
-                full = urllib.parse.urljoin("https://www.planetadelibros.com", raw)
-                # Keep only Star Wars product URLs
-                if "star-wars" not in full.lower():
-                    continue
-                if full not in seen:
-                    seen.add(full)
-                    found.append(full)
-                    new_on_page += 1
+    # Sort newest product IDs first (higher IDs = newer releases!)
+    def id_key(u: str) -> int:
+        m = re.search(r"/(\d+)/?$", u)
+        return int(m.group(1)) if m else 0
 
-            print(f"[discover] {page_url} -> {new_on_page} enlaces nuevos Star Wars")
-            if new_on_page == 0:
-                break
-            time.sleep(DELAY_SEC)
-
-    return found
+    return sorted(book_urls, key=id_key, reverse=True)
 
 
 def load_existing() -> dict:
@@ -310,21 +325,20 @@ def main() -> int:
         if item.get("url"):
             by_url[item["url"]] = item
 
-    discovered = discover_urls()
-    print(f"[info] Total enlaces descubiertos: {len(discovered)} (en caché local: {len(by_url)})")
+    discovered = discover_from_sitemaps()
+    print(f"[info] Total enlaces Star Wars descubiertos: {len(discovered)} (en caché local: {len(by_url)})")
 
     fetched_count = 0
     added_or_updated = 0
     for url in discovered:
         prev = by_url.get(url)
-        # Skip already complete entries to keep weekly runs super fast
         if prev and prev.get("coverUrl") and prev.get("author") and prev.get("price") is not None:
             continue
         if fetched_count >= MAX_NEW_DETAILS:
             break
 
         try:
-            page_html = fetch_html(url, timeout=16)
+            page_html = fetch_text(url, timeout=18)
             parsed = parse_book_page(url, page_html)
             fetched_count += 1
             if parsed:
@@ -332,7 +346,7 @@ def main() -> int:
                 added_or_updated += 1
                 print(f"[ok] {parsed['type']} | {parsed['title']} — {parsed['author']} ({parsed['price']} €)")
         except Exception as exc:
-            print(f"[warn] Fallo leyendo ficha {url}: {exc}", file=sys.stderr)
+            print(f"[warn] Fallo ficha {url}: {exc}", file=sys.stderr)
         time.sleep(DELAY_SEC)
 
     items = list(by_url.values())
@@ -346,7 +360,7 @@ def main() -> int:
         "items": items,
     }
     OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[done] Guardados {len(items)} títulos ({added_or_updated} nuevos/actualizados) en {OUT_FILE}")
+    print(f"[done] Guardados {len(items)} títulos ({added_or_updated} nuevos/actualizados)")
     return 0
 
 
