@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cantina-tatooine-2027-v1';
+const CACHE_NAME = 'cantina-tatooine-2027-v2';
 const APP_SHELL = [
   './',
   './index.html',
