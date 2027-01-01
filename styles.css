@@ -1201,8 +1201,8 @@ img {
 /* 3D SPINNING HOLOGRAM STAGE ON CARDS & DETAIL MODAL */
 .holo-stage-card {
   position: relative;
-  aspect-ratio: 3 / 3.95;
-  padding: 18px 18px 34px;
+  aspect-ratio: 3 / 4.25;
+  padding: 46px 18px 54px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1243,7 +1243,7 @@ img {
 .holo-scene {
   position: relative;
   z-index: 2;
-  width: 78%;
+  width: 66%;
   height: 100%;
   perspective: 950px;
 }
@@ -1372,11 +1372,11 @@ img {
 
 .holo-beam {
   position: absolute;
-  bottom: 18px;
+  bottom: 34px;
   left: 50%;
   transform: translateX(-50%);
-  width: 72%;
-  height: 30px;
+  width: 62%;
+  height: 26px;
   background: radial-gradient(ellipse at 50% 88%, rgba(95, 184, 255, 0.5), rgba(95, 184, 255, 0.1) 58%, transparent 78%);
   clip-path: polygon(16% 0%, 84% 0%, 100% 100%, 0% 100%);
   pointer-events: none;
@@ -1386,11 +1386,11 @@ img {
 
 .holo-pedestal {
   position: absolute;
-  bottom: 9px;
+  bottom: 26px;
   left: 50%;
   transform: translateX(-50%);
-  width: 62%;
-  height: 14px;
+  width: 54%;
+  height: 12px;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, #C3EEFF 0%, #44A8FF 42%, rgba(16, 42, 74, 0.92) 72%, #070B12 100%);
   border: 1.5px solid rgba(145, 224, 255, 0.85);
@@ -1403,8 +1403,8 @@ img {
 /* Detail modal large hologram showcase */
 .detail-holo-wrap {
   position: relative;
-  width: 176px;
-  height: 256px;
+  width: 184px;
+  height: 268px;
   flex-shrink: 0;
   border-radius: 16px;
   overflow: hidden;
@@ -1415,11 +1415,29 @@ img {
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
-  padding: 16px 14px 32px;
+  padding: 20px 18px 40px;
 }
 
 .detail-holo-wrap .holo-scene {
-  width: 84%;
+  width: 78%;
+}
+
+.detail-holo-wrap .holo-beam {
+  bottom: 22px;
+}
+
+.detail-holo-wrap .holo-pedestal {
+  bottom: 13px;
+}
+
+.detail-holo-wrap .cover-badges-top,
+.detail-holo-wrap .cover-rating-bottom {
+  display: none;
+}
+
+.holo-stage-card .cover-badges-top,
+.holo-stage-card .cover-rating-bottom {
+  z-index: 4;
 }
 
 .holo-controls-bar {
