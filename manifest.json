@@ -1,0 +1,50 @@
+{
+  "name": "La Cantina de Tatooine · Datapad 2027",
+  "short_name": "Cantina 2027",
+  "description": "Registro personal de cómics (Star Wars y Marvel), libros de arte y estudio, películas de cine, compras, contenido de redes y Recap 2027.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#14191F",
+  "theme_color": "#14191F",
+  "lang": "es",
+  "categories": ["entertainment", "lifestyle", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Cómics",
+      "url": "./index.html#comics",
+      "description": "Ver y registrar cómics leídos"
+    },
+    {
+      "name": "Libros",
+      "url": "./index.html#books",
+      "description": "Ver libros, arte y estudio de Star Wars"
+    },
+    {
+      "name": "Recap 2027",
+      "url": "./index.html#recap",
+      "description": "Abrir resumen anual 2027"
+    }
+  ]
+}
