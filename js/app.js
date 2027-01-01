@@ -16,15 +16,14 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=9';
+import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=10';
 
 const ROUTES = {
-  home: { title: 'Cantina', kicker: 'PANEL DE MANDO REBELDE' },
+  home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
   comics: { title: 'Cómics', kicker: 'ARCHIVO DE CÓMICS · STAR WARS Y MARVEL' },
   books: { title: 'Libros', kicker: 'BIBLIOTECA STAR WARS · ARTE Y ESTUDIO' },
   movies: { title: 'Películas de cine', kicker: 'CARTELERA Y ESTRENOS EN SALAS' },
   purchases: { title: 'Compras', kicker: 'CONTROL DE CRÉDITOS E INVERSIÓN' },
-  content: { title: 'Contenido', kicker: 'GUARDADOS Y FLUJO PARA REDES' },
   droides: { title: 'Café con Droides', kicker: 'ARTISTAS INVITADOS · FASE 2' },
   recap: { title: 'Recap 2027', kicker: 'RESUMEN ANUAL ESTILO WRAPPED' },
   settings: { title: 'Nube y ajustes', kicker: 'SINCRONIZACIÓN, COPIAS Y TEMA' },
@@ -44,10 +43,11 @@ const ui = {
     bookSubtype: 'all',
     bookReading: 'all',
     bookReview: 'all',
+    bookContent: 'all',
     movieStatus: 'all',
     movieReview: 'all',
-    purchaseCat: 'all',
-    contentStatus: 'all'
+    movieContent: 'all',
+    purchaseCat: 'all'
   },
   deferredInstallPrompt: null,
   sqlCache: ''
@@ -265,7 +265,7 @@ function updateBadgesAndHeader() {
   });
   document.querySelectorAll('#bottomNav .bnav-item').forEach((btn) => {
     const dr = btn.dataset.route;
-    const isHubRoute = ['movies', 'purchases', 'content', 'droides', 'recap', 'settings', 'hub'].includes(ui.route);
+    const isHubRoute = ['movies', 'purchases', 'droides', 'recap', 'settings', 'hub'].includes(ui.route);
     btn.classList.toggle('active', dr === ui.route || (dr === 'hub' && isHubRoute));
   });
 }
@@ -320,7 +320,6 @@ function renderCurrentView() {
     case 'books': renderBooks(root); break;
     case 'movies': renderMovies(root); break;
     case 'purchases': renderPurchases(root); break;
-    case 'content': renderContent(root); break;
     case 'droides': renderDroides(root); break;
     case 'recap': renderRecap(root); break;
     case 'settings': renderSettings(root); break;
@@ -371,10 +370,6 @@ function renderHome(root) {
       <button type="button" class="quick-add-btn" data-action="new-item" data-type="purchase">
         <span class="qa-icon qa-sky">${icon('bag', 18)}</span>
         <span class="qa-text"><strong>+ Compra</strong><small>Precio €</small></span>
-      </button>
-      <button type="button" class="quick-add-btn" data-action="new-item" data-type="content">
-        <span class="qa-icon qa-marvel">${icon('bookmark', 18)}</span>
-        <span class="qa-text"><strong>+ Contenido</strong><small>Guardado</small></span>
       </button>
     </section>
 
@@ -430,7 +425,7 @@ function renderHome(root) {
       <section class="panel">
         <div class="panel-head">
           <h3 class="panel-title">${icon('pen', 18)} Pendientes de reseñar</h3>
-          <button type="button" class="panel-link" data-nav="content">Ver flujo ${icon('chevronRight', 14)}</button>
+          <button type="button" class="panel-link" data-nav="comics">Ver cómics ${icon('chevronRight', 14)}</button>
         </div>
         ${pendingReview.length ? `
           <div class="mini-list">
@@ -468,7 +463,7 @@ function renderHome(root) {
   `;
 }
 
-function renderToolbar({ placeholder, rows = [], addType, addLabel }) {
+function renderToolbar({ placeholder, selects = [], addType, addLabel }) {
   return `
     <div class="toolbar">
       <div class="toolbar-top">
@@ -490,21 +485,22 @@ function renderToolbar({ placeholder, rows = [], addType, addLabel }) {
           ${icon('plus', 16)} <span>${esc(addLabel)}</span>
         </button>
       </div>
-      ${rows.join('')}
+      ${selects.length ? `<div class="filter-selects-row">${selects.join('')}</div>` : ''}
     </div>
   `;
 }
 
-function renderFilterChips(groupLabel, filterKey, options, activeClass = 'active') {
+function renderFilterSelect(groupLabel, filterKey, options) {
   return `
-    <div class="filter-row">
-      <span class="filter-group-label">${esc(groupLabel)}</span>
-      ${options.map((opt) => `
-        <button type="button" class="chip ${ui.filters[filterKey] === opt.value ? activeClass : ''}" data-filter-key="${filterKey}" data-filter-val="${esc(opt.value)}">
-          <span>${esc(opt.label)}</span>
-          ${opt.count !== undefined ? `<span class="chip-count">${opt.count}</span>` : ''}
-        </button>
-      `).join('')}
+    <div class="filter-select-wrap">
+      <label>${esc(groupLabel)}</label>
+      <select class="select-ctrl" data-select-filter="${filterKey}">
+        ${options.map((opt) => `
+          <option value="${esc(opt.value)}" ${ui.filters[filterKey] === opt.value ? 'selected' : ''}>
+            ${esc(opt.label)}${opt.count !== undefined ? ` (${opt.count})` : ''}
+          </option>
+        `).join('')}
+      </select>
     </div>
   `;
 }
@@ -515,29 +511,35 @@ function renderCardReadingAndReview(item) {
   const showReview = showRead || showMovie;
 
   return `
-    <div class="pill-group-wrap">
+    <div class="card-selects">
       ${showRead ? `
-        <span class="pill-group-label">Lectura</span>
-        <div class="status-pills">
-          ${READING_OPTIONS.map((opt) => `
-            <button type="button" class="spill ${item.readingStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-read="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-          `).join('')}
+        <div class="card-select-row">
+          <label>Lectura</label>
+          <select class="status-select state-${esc(item.readingStatus || 'no_leido')}" data-select-read="${esc(item.id)}">
+            ${READING_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.readingStatus || 'no_leido') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+          </select>
         </div>
       ` : ''}
       ${showMovie ? `
-        <span class="pill-group-label">Estado en cine</span>
-        <div class="status-pills two-col">
-          ${MOVIE_STATUS_OPTIONS.map((opt) => `
-            <button type="button" class="spill ${item.movieStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-movie="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-          `).join('')}
+        <div class="card-select-row">
+          <label>Cine</label>
+          <select class="status-select state-${esc(item.movieStatus || 'por_ver')}" data-select-movie="${esc(item.id)}">
+            ${MOVIE_STATUS_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.movieStatus || 'por_ver') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+          </select>
         </div>
       ` : ''}
       ${showReview ? `
-        <span class="pill-group-label">Reseña</span>
-        <div class="status-pills">
-          ${REVIEW_OPTIONS.map((opt) => `
-            <button type="button" class="spill ${item.reviewStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-review="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-          `).join('')}
+        <div class="card-select-row">
+          <label>Reseña</label>
+          <select class="status-select state-${esc(item.reviewStatus || 'no_reseña')}" data-select-review="${esc(item.id)}">
+            ${REVIEW_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.reviewStatus || 'no_reseña') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="card-select-row">
+          <label>Contenido</label>
+          <select class="status-select state-${esc(item.contentStatus || 'guardado')}" data-select-content="${esc(item.id)}">
+            ${CONTENT_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.contentStatus || 'guardado') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+          </select>
         </div>
       ` : ''}
     </div>
@@ -578,27 +580,25 @@ function renderItemsCollection(items, emptyConfig) {
             </div>
             <div class="list-controls">
               ${(item.type === 'comic' || item.type === 'book') ? `
-                <div class="status-pills">
-                  ${READING_OPTIONS.map((opt) => `
-                    <button type="button" class="spill ${item.readingStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-read="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-                  `).join('')}
-                </div>
-                <div class="status-pills">
-                  ${REVIEW_OPTIONS.map((opt) => `
-                    <button type="button" class="spill ${item.reviewStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-review="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-                  `).join('')}
-                </div>
+                <select class="status-select state-${esc(item.readingStatus || 'no_leido')}" data-select-read="${esc(item.id)}" aria-label="Lectura">
+                  ${READING_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.readingStatus || 'no_leido') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
+                <select class="status-select state-${esc(item.reviewStatus || 'no_reseña')}" data-select-review="${esc(item.id)}" aria-label="Reseña">
+                  ${REVIEW_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.reviewStatus || 'no_reseña') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
+                <select class="status-select state-${esc(item.contentStatus || 'guardado')}" data-select-content="${esc(item.id)}" aria-label="Contenido">
+                  ${CONTENT_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.contentStatus || 'guardado') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
               ` : item.type === 'movie' ? `
-                <div class="status-pills two-col" style="width:150px">
-                  ${MOVIE_STATUS_OPTIONS.map((opt) => `
-                    <button type="button" class="spill ${item.movieStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-movie="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-                  `).join('')}
-                </div>
-                <div class="status-pills">
-                  ${REVIEW_OPTIONS.map((opt) => `
-                    <button type="button" class="spill ${item.reviewStatus === opt.value ? `active-${opt.value}` : ''}" data-quick-review="${esc(item.id)}" data-val="${opt.value}">${opt.label}</button>
-                  `).join('')}
-                </div>
+                <select class="status-select state-${esc(item.movieStatus || 'por_ver')}" data-select-movie="${esc(item.id)}" aria-label="Cine">
+                  ${MOVIE_STATUS_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.movieStatus || 'por_ver') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
+                <select class="status-select state-${esc(item.reviewStatus || 'no_reseña')}" data-select-review="${esc(item.id)}" aria-label="Reseña">
+                  ${REVIEW_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.reviewStatus || 'no_reseña') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
+                <select class="status-select state-${esc(item.contentStatus || 'guardado')}" data-select-content="${esc(item.id)}" aria-label="Contenido">
+                  ${CONTENT_OPTIONS.map((opt) => `<option value="${opt.value}" ${(item.contentStatus || 'guardado') === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+                </select>
               ` : ''}
               <div class="card-actions">
                 <button type="button" class="tiny-btn" data-edit="${esc(item.id)}" title="Editar">${icon('edit', 15)}</button>
@@ -645,30 +645,34 @@ function renderComics(root) {
   if (ui.filters.comicContent !== 'all') filtered = filtered.filter((i) => i.contentStatus === ui.filters.comicContent);
   filtered = sortItems(filtered);
 
-  const rows = [
-    renderFilterChips('Universo', 'comicUniverse', [
+  const selects = [
+    renderFilterSelect('Universo', 'comicUniverse', [
       { value: 'all', label: 'Todos', count: all.length },
       ...COMIC_UNIVERSES.map((u) => ({ value: u, label: u, count: count((i) => (i.universe || 'Star Wars') === u) }))
     ]),
-    renderFilterChips('Lectura', 'comicReading', [
+    renderFilterSelect('Lectura', 'comicReading', [
       { value: 'all', label: 'Todos' },
       ...READING_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => i.readingStatus === o.value) }))
-    ], 'active-sage'),
-    renderFilterChips('Reseña', 'comicReview', [
+    ]),
+    renderFilterSelect('Reseña', 'comicReview', [
       { value: 'all', label: 'Todas' },
       ...REVIEW_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => i.reviewStatus === o.value) }))
-    ], 'active-gold')
+    ]),
+    renderFilterSelect('Contenido', 'comicContent', [
+      { value: 'all', label: 'Todos' },
+      ...CONTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => (i.contentStatus || 'guardado') === o.value) }))
+    ])
   ];
 
   root.innerHTML = renderToolbar({
     placeholder: 'Buscar cómic, autor, editorial, etiqueta…',
-    rows,
+    selects,
     addType: 'comic',
     addLabel: 'Añadir cómic'
   }) + renderItemsCollection(filtered, {
     icon: 'comic',
     title: 'No hay cómics con este filtro',
-    desc: 'Añade tu primer cómic de Star Wars o Marvel. Por defecto entra como No leído para que cambies su estado con un toque.',
+    desc: 'Añade tu primer cómic de Star Wars o Marvel. Por defecto entra como No leído y puedes cambiar lectura, reseña y contenido con los desplegables.',
     type: 'comic',
     cta: 'Añadir cómic'
   });
@@ -682,32 +686,37 @@ function renderBooks(root) {
   if (ui.filters.bookSubtype !== 'all') filtered = filtered.filter((i) => (i.bookSubtype || 'novela') === ui.filters.bookSubtype);
   if (ui.filters.bookReading !== 'all') filtered = filtered.filter((i) => i.readingStatus === ui.filters.bookReading);
   if (ui.filters.bookReview !== 'all') filtered = filtered.filter((i) => i.reviewStatus === ui.filters.bookReview);
+  if (ui.filters.bookContent !== 'all') filtered = filtered.filter((i) => (i.contentStatus || 'guardado') === ui.filters.bookContent);
   filtered = sortItems(filtered);
 
-  const rows = [
-    renderFilterChips('Tipo', 'bookSubtype', [
+  const selects = [
+    renderFilterSelect('Tipo', 'bookSubtype', [
       { value: 'all', label: 'Todos', count: all.length },
       ...BOOK_SUBTYPES.map((s) => ({ value: s.value, label: s.label, count: count((i) => (i.bookSubtype || 'novela') === s.value) }))
     ]),
-    renderFilterChips('Lectura', 'bookReading', [
+    renderFilterSelect('Lectura', 'bookReading', [
       { value: 'all', label: 'Todos' },
       ...READING_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => i.readingStatus === o.value) }))
-    ], 'active-sage'),
-    renderFilterChips('Reseña', 'bookReview', [
+    ]),
+    renderFilterSelect('Reseña', 'bookReview', [
       { value: 'all', label: 'Todas' },
       ...REVIEW_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => i.reviewStatus === o.value) }))
-    ], 'active-gold')
+    ]),
+    renderFilterSelect('Contenido', 'bookContent', [
+      { value: 'all', label: 'Todos' },
+      ...CONTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => (i.contentStatus || 'guardado') === o.value) }))
+    ])
   ];
 
   root.innerHTML = renderToolbar({
     placeholder: 'Buscar novela, libro de arte, guía de estudio…',
-    rows,
+    selects,
     addType: 'book',
     addLabel: 'Añadir libro'
   }) + renderItemsCollection(filtered, {
     icon: 'book',
     title: 'Tu biblioteca Star Wars espera',
-    desc: 'Registra aquí tus novelas, libros de arte y guías de estudio de Star Wars con sus estados de lectura y reseña.',
+    desc: 'Registra aquí tus novelas, libros de arte y guías de estudio de Star Wars con sus desplegables de lectura, reseña y contenido.',
     type: 'book',
     cta: 'Añadir libro'
   });
@@ -720,28 +729,33 @@ function renderMovies(root) {
   let filtered = all.filter(matchesSearch);
   if (ui.filters.movieStatus !== 'all') filtered = filtered.filter((i) => (i.movieStatus || 'por_ver') === ui.filters.movieStatus);
   if (ui.filters.movieReview !== 'all') filtered = filtered.filter((i) => i.reviewStatus === ui.filters.movieReview);
+  if (ui.filters.movieContent !== 'all') filtered = filtered.filter((i) => (i.contentStatus || 'guardado') === ui.filters.movieContent);
   filtered = sortItems(filtered);
 
-  const rows = [
-    renderFilterChips('Estado', 'movieStatus', [
+  const selects = [
+    renderFilterSelect('Estado en cine', 'movieStatus', [
       { value: 'all', label: 'Todas', count: all.length },
       ...MOVIE_STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => (i.movieStatus || 'por_ver') === o.value) }))
-    ], 'active-sky'),
-    renderFilterChips('Reseña', 'movieReview', [
+    ]),
+    renderFilterSelect('Reseña', 'movieReview', [
       { value: 'all', label: 'Todas' },
       ...REVIEW_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => i.reviewStatus === o.value) }))
-    ], 'active-gold')
+    ]),
+    renderFilterSelect('Contenido', 'movieContent', [
+      { value: 'all', label: 'Todos' },
+      ...CONTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label, count: count((i) => (i.contentStatus || 'guardado') === o.value) }))
+    ])
   ];
 
   root.innerHTML = renderToolbar({
     placeholder: 'Buscar película, director o cine…',
-    rows,
+    selects,
     addType: 'movie',
     addLabel: 'Añadir película'
   }) + renderItemsCollection(filtered, {
     icon: 'film',
     title: 'No hay películas de cine todavía',
-    desc: 'Apunta los estrenos que quieres ver en el cine, marca cuando los veas y registra tu entrada y reseña.',
+    desc: 'Apunta los estrenos que quieres ver en el cine y gestiona su estado, reseña y contenido con los desplegables.',
     type: 'movie',
     cta: 'Añadir película'
   });
@@ -827,10 +841,12 @@ function renderPurchases(root) {
           <option value="title" ${ui.sort === 'title' ? 'selected' : ''}>Título</option>
         </select>
       </div>
-      ${renderFilterChips('Categoría', 'purchaseCat', [
-        { value: 'all', label: 'Todas', count: purchaseEntries.length },
-        ...PURCHASE_CATEGORIES.map((c) => ({ value: c.value, label: c.label, count: purchaseEntries.filter((i) => getPurchaseCategoryKey(i) === c.value).length }))
-      ], 'active-gold')}
+      <div class="filter-selects-row" style="max-width:260px">
+        ${renderFilterSelect('Categoría', 'purchaseCat', [
+          { value: 'all', label: 'Todas', count: purchaseEntries.length },
+          ...PURCHASE_CATEGORIES.map((c) => ({ value: c.value, label: c.label, count: purchaseEntries.filter((i) => getPurchaseCategoryKey(i) === c.value).length }))
+        ])}
+      </div>
     </div>
 
     ${filtered.length ? `
@@ -1058,11 +1074,6 @@ function renderHub(root) {
         <strong>Compras</strong>
         <small>Precios € y total ${year}</small>
       </button>
-      <button type="button" class="hub-card" data-nav="content">
-        <span class="qa-icon qa-marvel">${icon('bookmark', 20)}</span>
-        <strong>Contenido</strong>
-        <small>Guardado, revisar, revisado</small>
-      </button>
       <button type="button" class="hub-card" data-nav="droides">
         <span class="qa-icon qa-gold">${icon('coffee', 20)}</span>
         <strong>Café con Droides</strong>
@@ -1275,7 +1286,6 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
             <button type="button" class="type-tab ${isBook ? 'active' : ''}" data-pick-type="book">${icon('book', 17)} Libro</button>
             <button type="button" class="type-tab ${isMovie ? 'active' : ''}" data-pick-type="movie">${icon('film', 17)} Peli cine</button>
             <button type="button" class="type-tab ${isPurchase ? 'active' : ''}" data-pick-type="purchase">${icon('bag', 17)} Compra</button>
-            <button type="button" class="type-tab ${isContent ? 'active' : ''}" data-pick-type="content">${icon('bookmark', 17)} Idea</button>
           </div>
         ` : ''}
 
@@ -1374,38 +1384,35 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
           ` : ''}
 
           ${(isComic || isBook) ? `
-            <div class="form-field full">
-              <label>Estado de lectura (por defecto: No leído)</label>
-              <div class="status-pills">
-                ${READING_OPTIONS.map((o) => `<button type="button" class="spill ${state.readingStatus === o.value ? `active-${o.value}` : ''}" data-form-read="${o.value}">${o.label}</button>`).join('')}
-              </div>
+            <div class="form-field">
+              <label for="fReading">Estado de lectura</label>
+              <select class="select" id="fReading">
+                ${READING_OPTIONS.map((o) => `<option value="${o.value}" ${state.readingStatus === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>
             </div>
           ` : ''}
 
           ${isMovie ? `
-            <div class="form-field full">
-              <label>Estado en cine</label>
-              <div class="status-pills two-col">
-                ${MOVIE_STATUS_OPTIONS.map((o) => `<button type="button" class="spill ${state.movieStatus === o.value ? `active-${o.value}` : ''}" data-form-movie="${o.value}">${o.label}</button>`).join('')}
-              </div>
+            <div class="form-field">
+              <label for="fMovieStatus">Estado en cine</label>
+              <select class="select" id="fMovieStatus">
+                ${MOVIE_STATUS_OPTIONS.map((o) => `<option value="${o.value}" ${state.movieStatus === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>
             </div>
           ` : ''}
 
           ${(isComic || isBook || isMovie) ? `
-            <div class="form-field full">
-              <label>Apartado de reseña</label>
-              <div class="status-pills">
-                ${REVIEW_OPTIONS.map((o) => `<button type="button" class="spill ${state.reviewStatus === o.value ? `active-${o.value}` : ''}" data-form-review="${o.value}">${o.label}</button>`).join('')}
-              </div>
+            <div class="form-field">
+              <label for="fReview">Apartado de reseña</label>
+              <select class="select" id="fReview">
+                ${REVIEW_OPTIONS.map((o) => `<option value="${o.value}" ${state.reviewStatus === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>
             </div>
-          ` : ''}
-
-          ${!isPurchase ? `
-            <div class="form-field full">
-              <label>Estado de contenido (para redes)</label>
-              <div class="status-pills">
-                ${CONTENT_OPTIONS.map((o) => `<button type="button" class="spill ${state.contentStatus === o.value ? (o.value === 'revisado' ? 'active-leido' : o.value === 'quiero_revisar' ? 'active-reseñado' : 'active-no_leido') : ''}" data-form-content="${o.value}">${o.label}</button>`).join('')}
-              </div>
+            <div class="form-field">
+              <label for="fContent">Contenido (para redes)</label>
+              <select class="select" id="fContent">
+                ${CONTENT_OPTIONS.map((o) => `<option value="${o.value}" ${state.contentStatus === o.value ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>
             </div>
           ` : ''}
 
@@ -1648,41 +1655,11 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       });
     }
 
-    // Status pills inside modal
-    sheet.querySelectorAll('[data-form-read]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.readingStatus = b.dataset.formRead;
-        sheet.querySelectorAll('[data-form-read]').forEach((x) => {
-          x.className = `spill ${x.dataset.formRead === state.readingStatus ? `active-${state.readingStatus}` : ''}`;
-        });
-      });
-    });
-    sheet.querySelectorAll('[data-form-movie]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.movieStatus = b.dataset.formMovie;
-        sheet.querySelectorAll('[data-form-movie]').forEach((x) => {
-          x.className = `spill ${x.dataset.formMovie === state.movieStatus ? `active-${state.movieStatus}` : ''}`;
-        });
-      });
-    });
-    sheet.querySelectorAll('[data-form-review]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.reviewStatus = b.dataset.formReview;
-        sheet.querySelectorAll('[data-form-review]').forEach((x) => {
-          x.className = `spill ${x.dataset.formReview === state.reviewStatus ? `active-${state.reviewStatus}` : ''}`;
-        });
-      });
-    });
-    sheet.querySelectorAll('[data-form-content]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.contentStatus = b.dataset.formContent;
-        sheet.querySelectorAll('[data-form-content]').forEach((x) => {
-          const val = x.dataset.formContent;
-          const activeCls = val === 'revisado' ? 'active-leido' : val === 'quiero_revisar' ? 'active-reseñado' : 'active-no_leido';
-          x.className = `spill ${val === state.contentStatus ? activeCls : ''}`;
-        });
-      });
-    });
+    // Status dropdowns inside modal
+    sheet.querySelector('#fReading')?.addEventListener('change', (e) => { state.readingStatus = e.target.value; });
+    sheet.querySelector('#fMovieStatus')?.addEventListener('change', (e) => { state.movieStatus = e.target.value; });
+    sheet.querySelector('#fReview')?.addEventListener('change', (e) => { state.reviewStatus = e.target.value; });
+    sheet.querySelector('#fContent')?.addEventListener('change', (e) => { state.contentStatus = e.target.value; });
 
     // Stars
     sheet.querySelectorAll('[data-star]').forEach((b) => {
@@ -1916,6 +1893,57 @@ function bindQuickStatusHandlers(container, afterChange = null) {
       if (cloudSync.user) cloudSync.syncAll().catch(() => {});
     });
   });
+
+  // Dropdown <select> handlers on cards, list rows & detail modal
+  container.querySelectorAll('[data-select-read]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.selectRead;
+      const val = sel.value;
+      await store.updateItem(id, { readingStatus: val });
+      const lbl = READING_OPTIONS.find((o) => o.value === val)?.label || val;
+      showToast(`Lectura: ${lbl}`, val === 'leido' ? 'sage' : '');
+      if (afterChange) afterChange();
+      if (cloudSync.user) cloudSync.syncAll().catch(() => {});
+    });
+  });
+
+  container.querySelectorAll('[data-select-review]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.selectReview;
+      const val = sel.value;
+      await store.updateItem(id, { reviewStatus: val });
+      const lbl = REVIEW_OPTIONS.find((o) => o.value === val)?.label || val;
+      showToast(`Reseña: ${lbl}`, val === 'reseñado' ? 'sage' : '');
+      if (afterChange) afterChange();
+      if (cloudSync.user) cloudSync.syncAll().catch(() => {});
+    });
+  });
+
+  container.querySelectorAll('[data-select-movie]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.selectMovie;
+      const val = sel.value;
+      await store.updateItem(id, { movieStatus: val });
+      showToast(val === 'vista' ? 'Película marcada como Vista.' : 'Película marcada Por ver.', val === 'vista' ? 'sage' : '');
+      if (afterChange) afterChange();
+      if (cloudSync.user) cloudSync.syncAll().catch(() => {});
+    });
+  });
+
+  container.querySelectorAll('[data-select-content]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.selectContent;
+      const val = sel.value;
+      await store.updateItem(id, { contentStatus: val });
+      showToast(`Contenido: ${contentStatusLabel(val)}`, val === 'revisado' ? 'sage' : '');
+      if (afterChange) afterChange();
+      if (cloudSync.user) cloudSync.syncAll().catch(() => {});
+    });
+  });
 }
 
 function downloadFile(filename, content, mime) {
@@ -2141,6 +2169,13 @@ function bindDynamicInputs() {
 
   bindQuickStatusHandlers(root);
 
+  root.querySelectorAll('[data-select-filter]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      ui.filters[sel.dataset.selectFilter] = sel.value;
+      renderCurrentView();
+    });
+  });
+
   const searchInput = root.querySelector('#viewSearchInput');
   if (searchInput) {
     searchInput.addEventListener('input', () => {
@@ -2246,11 +2281,11 @@ async function bootstrap() {
   });
 
   document.getElementById('sidebarAddBtn')?.addEventListener('click', () => {
-    const t = ['comic', 'book', 'movie', 'purchase', 'content'].includes(ui.route) ? ui.route : 'comic';
+    const t = ['comic', 'book', 'movie', 'purchase'].includes(ui.route) ? ui.route : 'comic';
     openItemFormModal(null, t);
   });
   document.getElementById('mobileAddBtn')?.addEventListener('click', () => {
-    const t = ['comic', 'book', 'movie', 'purchase', 'content'].includes(ui.route) ? ui.route : 'comic';
+    const t = ['comic', 'book', 'movie', 'purchase'].includes(ui.route) ? ui.route : 'comic';
     openItemFormModal(null, t);
   });
 
