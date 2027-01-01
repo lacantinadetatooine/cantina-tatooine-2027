@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=14';
+import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=15';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
@@ -1100,6 +1100,16 @@ function renderSettings(root) {
 
   root.innerHTML = `
     <div class="settings-grid">
+      <!-- Catálogo Planeta Cómic Star Wars -->
+      <section class="settings-card">
+        <h3>${icon('book', 20)} Catálogo automático Planeta Cómic</h3>
+        <p id="planetaCatalogInfo">Cargando estado del catálogo local…</p>
+        <p style="font-size:12.5px;color:var(--text-muted)">Se actualiza solo cada lunes desde <strong>planetadelibros.com</strong> mediante GitHub Actions (libros, novelas, arte, estudio y cómics de Star Wars con sus portadas oficiales).</p>
+        <div class="settings-actions">
+          <a class="btn btn-primary btn-sm" href="https://github.com/lacantinadetatooine/cantina-tatooine-2027/actions/workflows/sync-planeta.yml" target="_blank" rel="noopener">${icon('refresh', 14)} Actualizar catálogo en GitHub</a>
+        </div>
+      </section>
+
       <!-- Cloud Sync (Supabase) -->
       <section class="settings-card">
         <h3>${icon('cloud', 20)} Sincronización en la nube (Supabase)</h3>
@@ -1290,14 +1300,14 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         ` : ''}
 
         ${(isComic || isBook) ? `
-          <!-- Smart Auto-fill from Title, ISBN or Store URL -->
+          <!-- Instant Visual Picker: Planeta Cómic Star Wars Catalog + Online Search -->
           <div class="lookup-box">
-            <div class="lookup-head">${icon('sparkles', 14)} Autocompletar datos (título, ISBN o enlace)</div>
+            <div class="lookup-head">${icon('sparkles', 14)} Buscador visual (Planeta Cómic · sin copiar URL)</div>
             <div class="lookup-row">
-              <input class="input" type="text" id="lookupQueryInput" placeholder="Ej: The Art of Andor, 978841341..., o pega enlace de tienda">
+              <input class="input" type="text" id="lookupQueryInput" placeholder="Escribe título o autor (ej: Honor, Máscara, Vader, Andor…)">
               <button type="button" class="btn btn-primary btn-sm" id="lookupRunBtn" style="height:40px">${icon('search', 14)} Buscar</button>
             </div>
-            <div class="lookup-note" id="lookupStatus">Pega un enlace de Google Books, Amazon, Casa del Libro, FNAC o escribe título/ISBN para rellenar portada, autor y título. El precio lo pones tú manual.</div>
+            <div class="lookup-note" id="lookupStatus">Toca una portada de la lista para rellenar todo el perfil al instante (título, autor, foto, precio PVP y sinopsis).</div>
             <div class="lookup-results hidden" id="lookupResults"></div>
           </div>
         ` : ''}
@@ -1495,8 +1505,89 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       window.open(`https://www.google.com/search?tbm=isch&q=${q}`, '_blank', 'noopener');
     });
 
-    // Smart Auto-fill search with request sequence guard (prevents older slow responses overwriting newer searches!)
+    // Visual Catalog Picker (Instant local Planeta Cómic Star Wars DB + online fallback!)
     let lookupSeq = 0;
+    let debounceTimer = null;
+
+    const applyPickedResult = (picked) => {
+      if (!picked) return;
+      const titleEl = sheet.querySelector('#fTitle');
+      const subEl = sheet.querySelector('#fSubtitle');
+      const notesEl = sheet.querySelector('#fNotes');
+      const storeEl = sheet.querySelector('#fStore');
+      const priceEl = sheet.querySelector('#fPrice');
+      const subtypeEl = sheet.querySelector('#fBookSubtype');
+      const box = sheet.querySelector('#coverPreviewBox');
+      const urlInp = sheet.querySelector('#fCoverUrl');
+      const cHint = sheet.querySelector('#coverHint');
+      const statusEl = sheet.querySelector('#lookupStatus');
+      const resultsEl = sheet.querySelector('#lookupResults');
+
+      if (titleEl) titleEl.value = picked.title || '';
+      if (subEl) subEl.value = picked.subtitle || '';
+      if (storeEl) storeEl.value = picked.store || '';
+      if (priceEl && picked.price !== null && picked.price !== undefined) priceEl.value = picked.price;
+      if (subtypeEl && picked.bookSubtype) subtypeEl.value = picked.bookSubtype;
+      if (notesEl) notesEl.value = picked.notes || '';
+
+      if (picked.coverUrl) {
+        state.coverUrl = picked.coverUrl;
+        state.coverSource = 'url';
+        state.coverMode = 'url';
+        if (box) box.innerHTML = `<img src="${esc(picked.coverUrl)}" alt="Vista previa">`;
+        if (urlInp) urlInp.value = picked.coverUrl;
+        if (cHint) cHint.textContent = `Portada oficial cargada desde ${picked.source}.`;
+      } else {
+        state.coverUrl = '';
+        state.coverSource = null;
+        if (box) box.innerHTML = icon('image', 28);
+        if (urlInp) urlInp.value = '';
+        if (cHint) cHint.textContent = 'Sin portada en esta ficha. Usa «Buscar portada» o pega una imagen con Ctrl+V.';
+      }
+
+      if (statusEl) {
+        statusEl.textContent = `Perfil rellenado desde ${picked.source}. Solo revisa el precio si lo compraste diferente y pulsa Guardar.`;
+      }
+      if (resultsEl) resultsEl.classList.add('hidden');
+      showToast(picked.coverUrl ? 'Perfil y portada rellenados.' : 'Perfil rellenado (falta portada).', 'sage');
+    };
+
+    const renderLookupCards = (results) => {
+      const resultsEl = sheet.querySelector('#lookupResults');
+      if (!resultsEl) return;
+      resultsEl.innerHTML = results.map((r, idx) => `
+        <button type="button" class="lookup-card" data-pick-result="${idx}">
+          ${r.coverUrl
+            ? `<img class="lookup-card-img" src="${esc(r.coverUrl)}" alt="${esc(r.title)}" loading="lazy">`
+            : `<div class="lookup-card-ph">${icon(r.type === 'comic' ? 'comic' : 'book', 22)}</div>`}
+          <span class="lookup-card-tag">${esc(r.fromPlanetaCatalog ? (r.price ? `${formatEUR(r.price)}` : 'PLANETA') : r.source.toUpperCase())}</span>
+          <strong>${esc(r.title)}</strong>
+          <small>${esc(r.subtitle || '')}</small>
+        </button>
+      `).join('');
+      resultsEl.classList.remove('hidden');
+
+      resultsEl.querySelectorAll('[data-pick-result]').forEach((btn) => {
+        btn.addEventListener('click', () => applyPickedResult(results[Number(btn.dataset.pickResult)]));
+      });
+    };
+
+    const runCatalogOnly = async (rawQ) => {
+      const statusEl = sheet.querySelector('#lookupStatus');
+      const resultsEl = sheet.querySelector('#lookupResults');
+      if (!statusEl || !resultsEl) return;
+      const mySeq = ++lookupSeq;
+      const hits = await searchPlanetaCatalog(rawQ, state.type);
+      if (mySeq !== lookupSeq || !document.body.contains(resultsEl)) return;
+      if (hits.length) {
+        statusEl.textContent = `${hits.length} opción(es) en el catálogo de Planeta Cómic. Toca la portada que tienes:`;
+        renderLookupCards(hits);
+      } else {
+        resultsEl.classList.add('hidden');
+        statusEl.textContent = 'No aparece en el catálogo local de Planeta. Pulsa «Buscar» para ampliar a Google Books y Open Library.';
+      }
+    };
+
     const runLookup = async (rawVal) => {
       const q = String(rawVal ?? sheet.querySelector('#lookupQueryInput')?.value ?? '').trim();
       const statusEl = sheet.querySelector('#lookupStatus');
@@ -1504,83 +1595,37 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       if (!q || !statusEl || !resultsEl) return;
 
       const mySeq = ++lookupSeq;
-      statusEl.textContent = 'Buscando datos y portada…';
+      statusEl.textContent = 'Buscando en Planeta Cómic, Google Books y Open Library…';
       resultsEl.classList.add('hidden');
       resultsEl.innerHTML = '';
 
       try {
-        const { hint, results } = await lookupMediaData(q);
-        // Ignore stale response if user already started another search or closed modal
+        const isUrl = /^https?:\/\//i.test(q);
+        const [catalogHits, webRes] = await Promise.all([
+          isUrl ? Promise.resolve([]) : searchPlanetaCatalog(q, state.type),
+          lookupMediaData(q)
+        ]);
         if (mySeq !== lookupSeq || !document.body.contains(resultsEl)) return;
 
-        if (!results.length) {
-          statusEl.textContent = hint.kind === 'unknown_url'
-            ? 'Esa URL no incluye ISBN ni título legible. Prueba a escribir el nombre del libro o su ISBN.'
-            : `No se encontraron resultados para "${hint.query || q}". Prueba solo con el título o el ISBN.`;
+        const seen = new Set();
+        const combined = [];
+        for (const r of [...catalogHits, ...(webRes.results || [])]) {
+          const k = r.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 34);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          combined.push(r);
+        }
+
+        if (!combined.length) {
+          statusEl.textContent = `No encontramos resultados para "${q}". Prueba con palabras más cortas o el ISBN.`;
           return;
         }
 
-        statusEl.textContent = results.length === 1 && results[0].isUrlFallback
-          ? 'Libro muy reciente (sin ficha pública aún). Pulsa Usar para rellenar título, tienda y tipo desde el enlace y luego pega la portada (Ctrl+V o Buscar portada).'
-          : `Encontramos ${results.length} coincidencia(s)${hint.kind === 'isbn' ? ` (ISBN ${hint.isbn})` : hint.store ? ` · ${hint.store}` : ''}. Pulsa una para rellenar:`;
-        resultsEl.innerHTML = results.map((r, idx) => `
-          <button type="button" class="lookup-item" data-pick-result="${idx}">
-            ${r.coverUrl ? `<img src="${esc(r.coverUrl)}" alt="${esc(r.title)}" loading="lazy">` : `<div class="lookup-item-ph">${icon('book', 18)}</div>`}
-            <div class="lookup-item-info">
-              <strong>${esc(r.title)}</strong>
-              <small>${esc(r.subtitle || r.source)}${r.year ? ` · ${r.year}` : ''}</small>
-            </div>
-            <span class="btn btn-sm btn-secondary" style="pointer-events:none">Usar</span>
-          </button>
-        `).join('');
-        resultsEl.classList.remove('hidden');
-
-        resultsEl.querySelectorAll('[data-pick-result]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const picked = results[Number(btn.dataset.pickResult)];
-            if (!picked) return;
-            const titleEl = sheet.querySelector('#fTitle');
-            const subEl = sheet.querySelector('#fSubtitle');
-            const notesEl = sheet.querySelector('#fNotes');
-            const storeEl = sheet.querySelector('#fStore');
-            const subtypeEl = sheet.querySelector('#fBookSubtype');
-            const box = sheet.querySelector('#coverPreviewBox');
-            const urlInp = sheet.querySelector('#fCoverUrl');
-            const cHint = sheet.querySelector('#coverHint');
-
-            // Replace ALL fields cleanly so nothing leaks from a previous lookup!
-            if (titleEl) titleEl.value = picked.title || '';
-            if (subEl) subEl.value = picked.subtitle || '';
-            if (storeEl) storeEl.value = picked.store || '';
-            if (subtypeEl && picked.bookSubtype) subtypeEl.value = picked.bookSubtype;
-            if (notesEl) notesEl.value = picked.notes || '';
-
-            if (picked.coverUrl) {
-              state.coverUrl = picked.coverUrl;
-              state.coverSource = 'url';
-              state.coverMode = 'url';
-              if (box) box.innerHTML = `<img src="${esc(picked.coverUrl)}" alt="Vista previa">`;
-              if (urlInp) urlInp.value = picked.coverUrl;
-              if (cHint) cHint.textContent = `Portada cargada desde ${picked.source}.`;
-            } else {
-              // Clear previous cover so a stale photo NEVER sticks to a different book!
-              state.coverUrl = '';
-              state.coverSource = null;
-              if (box) box.innerHTML = icon('image', 28);
-              if (urlInp) urlInp.value = '';
-              if (cHint) cHint.textContent = 'Esta fuente no incluía portada. Pulsa «Buscar portada» o pega una imagen con Ctrl+V.';
-            }
-
-            statusEl.textContent = picked.coverUrl
-              ? `Datos y portada aplicados desde ${picked.source}.`
-              : `Datos aplicados desde ${picked.source}. Añade la portada con «Buscar portada» o Ctrl+V.`;
-            resultsEl.classList.add('hidden');
-            showToast(picked.coverUrl ? 'Datos y portada rellenados.' : 'Datos rellenados (falta portada).', 'sage');
-          });
-        });
+        statusEl.textContent = `Encontramos ${combined.length} opción(es). Toca la portada que tienes para rellenar todo:`;
+        renderLookupCards(combined.slice(0, 12));
       } catch {
         if (mySeq !== lookupSeq || !document.body.contains(statusEl)) return;
-        statusEl.textContent = 'No se pudo consultar la base de libros ahora mismo. Comprueba tu conexión.';
+        statusEl.textContent = 'No se pudo completar la búsqueda ahora mismo.';
       }
     };
 
@@ -1590,6 +1635,12 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       lookupBtn.addEventListener('click', () => runLookup());
     }
     if (lookupInput) {
+      lookupInput.addEventListener('input', () => {
+        const val = lookupInput.value.trim();
+        if (/^https?:\/\//i.test(val)) return;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => runCatalogOnly(val), 140);
+      });
       lookupInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -1602,6 +1653,8 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
           if (/^https?:\/\//i.test(val)) runLookup(val);
         }, 60);
       });
+      // Immediately show latest Planeta Cómic Star Wars catalog covers when opening modal!
+      if (!isEdit) runCatalogOnly('');
     }
 
     // Live URL preview (and auto-detect webpage URLs mistakenly pasted as cover images!)
@@ -2266,6 +2319,15 @@ function bindDynamicInputs() {
     holoSetToggle.addEventListener('change', () => {
       store.saveSettings({ hologramMode: holoSetToggle.checked });
       updateHoloHeaderButtons();
+    });
+  }
+
+  const catInfo = root.querySelector('#planetaCatalogInfo');
+  if (catInfo) {
+    loadPlanetaCatalog().then((cat) => {
+      if (!document.body.contains(catInfo)) return;
+      const dateStr = cat.updatedAt ? new Date(cat.updatedAt).toLocaleString('es-ES') : 'Pendiente de primera sincronización';
+      catInfo.innerHTML = `<strong>${cat.count} título(s)</strong> disponibles para búsqueda instantánea.<br><small style="color:var(--text-muted)">Última actualización: ${esc(dateStr)}</small>`;
     });
   }
 

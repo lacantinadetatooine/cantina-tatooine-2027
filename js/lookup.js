@@ -370,6 +370,92 @@ function dedupeAndSort(list, queryText = '') {
   return out.slice(0, 8).map(({ _score, ...rest }) => rest);
 }
 
+// ============================================================================
+// CATÁLOGO LOCAL DE PLANETA CÓMIC (sincronizado automáticamente vía GitHub Actions)
+// ============================================================================
+let planetaCatalogCache = null;
+
+function norm(str = '') {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export async function loadPlanetaCatalog(force = false) {
+  if (planetaCatalogCache && !force) return planetaCatalogCache;
+  try {
+    const res = await fetch('./data/planeta-starwars-catalog.json', { cache: 'no-cache' });
+    if (!res.ok) return { updatedAt: null, items: [], count: 0 };
+    const data = await res.json();
+    planetaCatalogCache = {
+      updatedAt: data.updatedAt || null,
+      source: data.source || 'Planeta Cómic',
+      count: Array.isArray(data.items) ? data.items.length : 0,
+      items: Array.isArray(data.items) ? data.items : []
+    };
+    return planetaCatalogCache;
+  } catch {
+    return { updatedAt: null, items: [], count: 0 };
+  }
+}
+
+export async function searchPlanetaCatalog(query = '', typeFilter = null) {
+  const cat = await loadPlanetaCatalog();
+  const q = norm(query).trim();
+  const tokens = q.split(/\s+/).filter((t) => t.length > 1);
+
+  let pool = cat.items;
+  if (!tokens.length) {
+    // When empty, return latest releases with covers first
+    return [...pool]
+      .sort((a, b) => (b.coverUrl ? 1 : 0) - (a.coverUrl ? 1 : 0))
+      .slice(0, 12)
+      .map(mapCatalogEntry);
+  }
+
+  const scored = pool.map((it) => {
+    const titleN = norm(it.title);
+    const authorN = norm(it.author);
+    const isbnN = norm(it.isbn);
+    const hay = `${titleN} ${authorN} ${isbnN} ${norm(it.synopsis)}`;
+    let score = 0;
+    let matched = 0;
+    for (const t of tokens) {
+      if (titleN.includes(t)) { score += 5; matched += 1; }
+      else if (authorN.includes(t)) { score += 4; matched += 1; }
+      else if (isbnN.includes(t)) { score += 10; matched += 1; }
+      else if (hay.includes(t)) { score += 1; matched += 1; }
+    }
+    if (matched === 0) return null;
+    if (matched === tokens.length) score += 6;
+    if (it.coverUrl) score += 2;
+    if (typeFilter && it.type === typeFilter) score += 2;
+    return { it, score };
+  }).filter(Boolean);
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 12).map((x) => mapCatalogEntry(x.it));
+}
+
+function mapCatalogEntry(it) {
+  return {
+    source: 'Planeta Cómic',
+    title: it.title || '',
+    subtitle: [it.author, it.publisher || 'Planeta Cómic'].filter(Boolean).join(' · '),
+    store: 'Planetadelibros',
+    type: it.type || 'book',
+    bookSubtype: it.bookSubtype || '',
+    price: it.price !== null && it.price !== undefined ? Number(it.price) : null,
+    isbn: it.isbn || '',
+    coverUrl: it.coverUrl || '',
+    notes: [it.synopsis || '', it.isbn ? `ISBN: ${it.isbn}` : '', it.url ? `Ficha: ${it.url}` : ''].filter(Boolean).join('\n\n'),
+    link: it.url || '',
+    releaseDate: it.releaseDate || '',
+    fromPlanetaCatalog: true
+  };
+}
+
 export async function lookupMediaData(rawInput) {
   const hint = extractHintFromUrl(rawInput);
   if (hint.kind === 'empty') {

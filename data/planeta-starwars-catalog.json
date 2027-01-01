@@ -1,0 +1,49 @@
+{
+  "updatedAt": "2027-01-01T10:15:00+00:00",
+  "source": "Planeta Cómic (planetadelibros.com)",
+  "count": 3,
+  "items": [
+    {
+      "id": "planeta-452329",
+      "title": "Star Wars: Reinado del Imperio nº 01: La máscara del miedo",
+      "author": "Alexander Freed",
+      "publisher": "Planeta Cómic",
+      "type": "book",
+      "bookSubtype": "novela",
+      "isbn": "9791388100642",
+      "price": null,
+      "releaseDate": "2026-09-02",
+      "coverUrl": "https://www.planetadelibros.com/usuaris/libros/thumbs/a576c693-3a88-4a8a-a5a0-25ccff4d7942/d_1200_1200/portada_star-wars-reinado-del-imperio-n-01-la-mascara-del-miedo-novela_alexander-freed_202605131253.webp",
+      "synopsis": "Ambientada tras el fin de las Guerras Clon, sigue a Mon Mothma, Saw Gerrera y Bail Organa durante el primer y asfixiante año del Imperio Galáctico.",
+      "url": "https://www.planetadelibros.com/libro-star-wars-reinado-del-imperio-n-01-la-mascara-del-miedo-novela/452329"
+    },
+    {
+      "id": "planeta-435133",
+      "title": "Star Wars: Honor entre ladrones",
+      "author": "James S. A. Corey",
+      "publisher": "Planeta Cómic",
+      "type": "book",
+      "bookSubtype": "novela",
+      "isbn": "",
+      "price": null,
+      "releaseDate": "2025-01-01",
+      "coverUrl": "",
+      "synopsis": "Novela de aventuras protagonizada por Han Solo y Chewbacca escrita por James S. A. Corey.",
+      "url": "https://www.planetadelibros.com/libro-star-wars-honor-entre-ladrones-novela/435133"
+    },
+    {
+      "id": "planeta-luz-jedi",
+      "title": "Star Wars: The High Republic: Luz de los Jedi",
+      "author": "Charles Soule",
+      "publisher": "Planeta Cómic",
+      "type": "book",
+      "bookSubtype": "novela",
+      "isbn": "",
+      "price": null,
+      "releaseDate": "2021-06-01",
+      "coverUrl": "https://covers.openlibrary.org/b/id/14134667-L.jpg",
+      "synopsis": "El Gran Desastre del hiperespacio marca el inicio de la saga The High Republic.",
+      "url": "https://www.planetadelibros.com/libro-star-wars-luz-de-los-jedi/332234"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+name: Sync Planeta Cómic Star Wars Catalog
+
+on:
+  schedule:
+    # Actualización automática cada lunes a las 06:00 UTC
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync Star Wars catalog from Planeta de Libros
+        env:
+          MAX_PAGES: "10"
+          MAX_DETAILS: "220"
+        run: python scripts/sync_planeta_catalog.py
+
+      - name: Commit updated catalog if changed
+        run: |
+          if [ -n "$(git status --porcelain data/planeta-starwars-catalog.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/planeta-starwars-catalog.json
+            git commit -m "chore(catalog): auto-sync Planeta Cómic Star Wars catalog"
+            git push
+          else
+            echo "No catalog changes detected."
+          fi
