@@ -9,6 +9,7 @@ Actualiza data/planeta-starwars-catalog.json de forma incremental.
 
 from __future__ import annotations
 
+import concurrent.futures
 import datetime as dt
 import gzip
 import html
@@ -36,8 +37,9 @@ HEADERS = {
     "Accept-Encoding": "gzip, identity",
 }
 
-MAX_NEW_DETAILS = int(os.environ.get("MAX_DETAILS", "220"))
-DELAY_SEC = float(os.environ.get("DELAY_SEC", "0.22"))
+MAX_NEW_DETAILS = int(os.environ.get("MAX_DETAILS", "1200"))
+DELAY_SEC = float(os.environ.get("DELAY_SEC", "0.08"))
+WORKERS = int(os.environ.get("WORKERS", "6"))
 
 SITEMAP_LOC_RE = re.compile(r"<loc>\s*(https?://[^<\s]+)\s*</loc>", re.I)
 BOOK_URL_RE = re.compile(r"^https?://(?:www\.)?planetadelibros\.com/libro-[^?#]*star-wars[^?#]*/\d+/?$", re.I)
@@ -405,44 +407,45 @@ def main() -> int:
     discovered = discover_from_sitemaps()
     print(f"[info] Total enlaces Star Wars descubiertos: {len(discovered)} (en caché local: {len(by_url)})")
 
-    fetched_count = 0
-    added_or_updated = 0
+    pending = []
     for url in discovered:
         prev = by_url.get(url)
         # Re-fetch any entry missing a REAL cover (including old broken logo SVGs!)
         if prev and is_valid_cover_url(prev.get("coverUrl", "")) and prev.get("author") and prev.get("price") is not None:
             continue
-        if fetched_count >= MAX_NEW_DETAILS:
+        pending.append(url)
+        if len(pending) >= MAX_NEW_DETAILS:
             break
-
-        try:
-            page_html = fetch_text(url, timeout=18)
-            parsed = parse_book_page(url, page_html)
-            fetched_count += 1
-            if parsed:
-                by_url[url] = parsed
-                added_or_updated += 1
-                print(f"[ok] {parsed['type']} | {parsed['title']} — {parsed['author']} ({parsed['price']} €)")
-        except Exception as exc:
-            print(f"[warn] Fallo ficha {url}: {exc}", file=sys.stderr)
-        time.sleep(DELAY_SEC)
 
     # Also repair existing cached items that previously saved a logo SVG instead of a real cover
     for url, prev in list(by_url.items()):
-        if fetched_count >= MAX_NEW_DETAILS:
+        if len(pending) >= MAX_NEW_DETAILS:
             break
-        if prev and not is_valid_cover_url(prev.get("coverUrl", "")) and url not in discovered:
-            try:
-                page_html = fetch_text(url, timeout=18)
-                parsed = parse_book_page(url, page_html)
-                fetched_count += 1
+        if prev and not is_valid_cover_url(prev.get("coverUrl", "")) and url not in pending:
+            pending.append(url)
+
+    print(f"[info] Fichas nuevas/por reparar en esta ejecución: {len(pending)} (workers={WORKERS})")
+
+    def worker(target_url: str):
+        time.sleep(DELAY_SEC)
+        try:
+            page_html = fetch_text(target_url, timeout=18)
+            return target_url, parse_book_page(target_url, page_html), None
+        except Exception as exc:
+            return target_url, None, exc
+
+    added_or_updated = 0
+    if pending:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as ex:
+            for url, parsed, err in ex.map(worker, pending):
+                if err:
+                    print(f"[warn] Fallo ficha {url}: {err}", file=sys.stderr)
+                    continue
                 if parsed:
                     by_url[url] = parsed
                     added_or_updated += 1
-                    print(f"[fix] {parsed['title']} -> {parsed['coverUrl']}")
-            except Exception as exc:
-                print(f"[warn] Fallo reparando {url}: {exc}", file=sys.stderr)
-            time.sleep(DELAY_SEC)
+                    if added_or_updated % 25 == 0 or added_or_updated <= 10:
+                        print(f"[ok #{added_or_updated}] {parsed['type']} | {parsed['title']} — {parsed['author']} ({parsed['price']} €)")
 
     items = list(by_url.values())
     items.sort(key=lambda x: (x.get("releaseDate") or "0000-00-00", x.get("title") or ""), reverse=True)

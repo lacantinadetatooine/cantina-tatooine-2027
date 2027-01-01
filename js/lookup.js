@@ -418,7 +418,7 @@ export async function searchPlanetaCatalog(query = '', typeFilter = null) {
     // When empty, return latest releases with covers first
     return [...pool]
       .sort((a, b) => (b.coverUrl ? 1 : 0) - (a.coverUrl ? 1 : 0))
-      .slice(0, 12)
+      .slice(0, 24)
       .map(mapCatalogEntry);
   }
 
@@ -443,7 +443,7 @@ export async function searchPlanetaCatalog(query = '', typeFilter = null) {
   }).filter(Boolean);
 
   scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 12).map((x) => mapCatalogEntry(x.it));
+  return scored.slice(0, 60).map((x) => mapCatalogEntry(x.it));
 }
 
 function mapCatalogEntry(it) {

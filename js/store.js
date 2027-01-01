@@ -464,6 +464,49 @@ class CantinaStore {
     return Array.from(set).sort((a, b) => a - b);
   }
 
+  async addItemsBatch(payloads = []) {
+    const now = new Date().toISOString();
+    const added = [];
+    for (const payload of payloads) {
+      const type = payload.type || 'comic';
+      const item = {
+        id: payload.id || uuid(),
+        type,
+        title: String(payload.title || '').trim(),
+        subtitle: String(payload.subtitle || '').trim(),
+        universe: type === 'book' ? 'Star Wars' : (payload.universe || 'Star Wars'),
+        bookSubtype: type === 'book' ? (payload.bookSubtype || 'novela') : '',
+        readingStatus: (type === 'comic' || type === 'book') ? (payload.readingStatus || 'no_leido') : '',
+        reviewStatus: (type === 'comic' || type === 'book' || type === 'movie') ? (payload.reviewStatus || 'no_reseña') : '',
+        movieStatus: type === 'movie' ? (payload.movieStatus || 'por_ver') : '',
+        contentStatus: payload.contentStatus || 'guardado',
+        purchaseCategory: type === 'purchase' ? (payload.purchaseCategory || 'otro') : '',
+        platform: '',
+        link: String(payload.link || '').trim(),
+        cinema: String(payload.cinema || '').trim(),
+        store: String(payload.store || '').trim(),
+        price: payload.price !== '' && payload.price !== null && payload.price !== undefined ? Number(payload.price) : null,
+        rating: Number(payload.rating) || 0,
+        dateAdded: payload.dateAdded || todayISO(),
+        dateFinished: payload.dateFinished || '',
+        purchaseDate: payload.purchaseDate || (payload.price ? (payload.dateAdded || todayISO()) : ''),
+        year: Number(payload.year) || Number(this.settings.activeYear) || 2027,
+        tags: Array.isArray(payload.tags) ? payload.tags.filter(Boolean) : [],
+        notes: String(payload.notes || '').trim(),
+        coverUrl: payload.coverUrl || '',
+        coverSource: payload.coverSource || (payload.coverUrl ? 'url' : null),
+        isDemo: false,
+        deleted: false,
+        updatedAt: now
+      };
+      added.push(item);
+    }
+    this.items = [...added, ...this.items];
+    await this.persistAllItems();
+    this.emit();
+    return added;
+  }
+
   async addItem(payload) {
     const now = new Date().toISOString();
     const type = payload.type || 'comic';

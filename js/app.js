@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=18';
+import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=19';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
@@ -1307,7 +1307,8 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
               <input class="input" type="text" id="lookupQueryInput" placeholder="Escribe título o autor (ej: Honor, Máscara, Vader, Andor…)">
               <button type="button" class="btn btn-primary btn-sm" id="lookupRunBtn" style="height:40px">${icon('search', 14)} Buscar</button>
             </div>
-            <div class="lookup-note" id="lookupStatus">Toca una portada de la lista para rellenar todo el perfil al instante (título, autor, foto, precio PVP y sinopsis).</div>
+            <div class="lookup-note" id="lookupStatus">Marca una o varias portadas (ideal para colecciones enteras) y añádelas todas de golpe.</div>
+            <div class="lookup-batch-bar hidden" id="lookupBatchBar"></div>
             <div class="lookup-results hidden" id="lookupResults"></div>
           </div>
         ` : ''}
@@ -1505,9 +1506,11 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       window.open(`https://www.google.com/search?tbm=isch&q=${q}`, '_blank', 'noopener');
     });
 
-    // Visual Catalog Picker (Instant local Planeta Cómic Star Wars DB + online fallback!)
+    // Visual Catalog Picker with Multi-Select Batch Add (ideal for full collections like all 14 Doctora Aphra!)
     let lookupSeq = 0;
     let debounceTimer = null;
+    let currentResults = [];
+    const selectedIndices = new Set();
 
     const applyPickedResult = (picked) => {
       if (!picked) return;
@@ -1522,6 +1525,7 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       const cHint = sheet.querySelector('#coverHint');
       const statusEl = sheet.querySelector('#lookupStatus');
       const resultsEl = sheet.querySelector('#lookupResults');
+      const bar = sheet.querySelector('#lookupBatchBar');
 
       if (titleEl) titleEl.value = picked.title || '';
       if (subEl) subEl.value = picked.subtitle || '';
@@ -1549,14 +1553,91 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         statusEl.textContent = `Perfil rellenado desde ${picked.source}. Solo revisa el precio si lo compraste diferente y pulsa Guardar.`;
       }
       if (resultsEl) resultsEl.classList.add('hidden');
+      if (bar) bar.classList.add('hidden');
       showToast(picked.coverUrl ? 'Perfil y portada rellenados.' : 'Perfil rellenado (falta portada).', 'sage');
+    };
+
+    const updateBatchBar = () => {
+      const bar = sheet.querySelector('#lookupBatchBar');
+      if (!bar) return;
+      if (!currentResults.length) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+      const n = selectedIndices.size;
+      const typeLabel = state.type === 'book' ? (n === 1 ? 'libro' : 'libros') : (n === 1 ? 'cómic' : 'cómics');
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <strong>${n > 0 ? `${n} seleccionado(s)` : `${currentResults.length} disponible(s)`}</strong>
+          <button type="button" class="btn btn-sm btn-ghost" id="lookupSelectAllBtn">${n === currentResults.length ? 'Ninguno' : 'Seleccionar todos'}</button>
+          ${n > 0 ? `<button type="button" class="btn btn-sm btn-ghost" id="lookupClearSelBtn">Limpiar</button>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          ${n === 1 ? `<button type="button" class="btn btn-sm btn-secondary" id="lookupFillOneBtn">Rellenar ficha</button>` : ''}
+          ${n > 0 ? `<button type="button" class="btn btn-sm btn-primary" id="lookupAddBatchBtn">${icon('check', 14)} Añadir ${n} ${typeLabel}</button>` : ''}
+        </div>
+      `;
+
+      bar.querySelector('#lookupSelectAllBtn')?.addEventListener('click', () => {
+        if (selectedIndices.size === currentResults.length) selectedIndices.clear();
+        else currentResults.forEach((_, idx) => selectedIndices.add(idx));
+        sheet.querySelectorAll('.lookup-card').forEach((c) => {
+          c.classList.toggle('selected', selectedIndices.has(Number(c.dataset.pickResult)));
+        });
+        updateBatchBar();
+      });
+
+      bar.querySelector('#lookupClearSelBtn')?.addEventListener('click', () => {
+        selectedIndices.clear();
+        sheet.querySelectorAll('.lookup-card').forEach((c) => c.classList.remove('selected'));
+        updateBatchBar();
+      });
+
+      bar.querySelector('#lookupFillOneBtn')?.addEventListener('click', () => {
+        const firstIdx = Array.from(selectedIndices)[0];
+        if (firstIdx !== undefined) applyPickedResult(currentResults[firstIdx]);
+      });
+
+      bar.querySelector('#lookupAddBatchBtn')?.addEventListener('click', async () => {
+        const pickedList = Array.from(selectedIndices).sort((a, b) => a - b).map((i) => currentResults[i]).filter(Boolean);
+        if (!pickedList.length) return;
+        const yearVal = Number(sheet.querySelector('#fYear')?.value) || store.settings.activeYear;
+        const payloads = pickedList.map((p) => ({
+          type: state.type,
+          title: p.title,
+          subtitle: p.subtitle || '',
+          universe: state.type === 'comic' ? 'Star Wars' : 'Star Wars',
+          bookSubtype: state.type === 'book' ? (p.bookSubtype || 'novela') : '',
+          readingStatus: 'no_leido',
+          reviewStatus: 'no_reseña',
+          contentStatus: 'guardado',
+          price: p.price !== null && p.price !== undefined ? p.price : null,
+          store: p.store || 'Planetadelibros',
+          year: yearVal,
+          dateAdded: todayISO(),
+          purchaseDate: p.price ? todayISO() : '',
+          notes: p.notes || '',
+          link: p.link || '',
+          coverUrl: p.coverUrl || '',
+          coverSource: p.coverUrl ? 'url' : null
+        }));
+        await store.addItemsBatch(payloads);
+        closeModal();
+        showToast(`¡${payloads.length} ${payloads.length === 1 ? 'registro añadido' : 'registros añadidos'} a La Cantina!`, 'sage');
+        if (cloudSync.user) cloudSync.syncAll().catch(() => {});
+      });
     };
 
     const renderLookupCards = (results) => {
       const resultsEl = sheet.querySelector('#lookupResults');
       if (!resultsEl) return;
+      currentResults = results;
+      selectedIndices.clear();
       resultsEl.innerHTML = results.map((r, idx) => `
         <button type="button" class="lookup-card" data-pick-result="${idx}">
+          <span class="lookup-check">${icon('check', 13)}</span>
           ${r.coverUrl
             ? `<img class="lookup-card-img" src="${esc(r.coverUrl)}" alt="${esc(r.title)}" loading="lazy">`
             : `<div class="lookup-card-ph">${icon(r.type === 'comic' ? 'comic' : 'book', 22)}</div>`}
@@ -1568,8 +1649,15 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       resultsEl.classList.remove('hidden');
 
       resultsEl.querySelectorAll('[data-pick-result]').forEach((btn) => {
-        btn.addEventListener('click', () => applyPickedResult(results[Number(btn.dataset.pickResult)]));
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.pickResult);
+          if (selectedIndices.has(idx)) selectedIndices.delete(idx);
+          else selectedIndices.add(idx);
+          btn.classList.toggle('selected', selectedIndices.has(idx));
+          updateBatchBar();
+        });
       });
+      updateBatchBar();
     };
 
     const runCatalogOnly = async (rawQ) => {
@@ -1622,8 +1710,8 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
           return;
         }
 
-        statusEl.textContent = `Encontramos ${combined.length} opción(es). Toca la portada que tienes para rellenar todo:`;
-        renderLookupCards(combined.slice(0, 12));
+        statusEl.textContent = `Encontramos ${combined.length} opción(es). Marca las portadas que quieras añadir:`;
+        renderLookupCards(combined.slice(0, 60));
       } catch {
         if (mySeq !== lookupSeq || !document.body.contains(statusEl)) return;
         statusEl.textContent = 'No se pudo completar la búsqueda ahora mismo.';
