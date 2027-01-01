@@ -143,16 +143,67 @@ export function extractHintFromUrl(raw = '') {
   return { kind: 'url', query: '', slug: '', displayTitle: '', isbn: '', url: input, store, publisher, subtypeHint: '' };
 }
 
-function cleanStoreTitle(title = '') {
+function stripFormatTags(title = '') {
   return String(title)
-    .replace(/\s*[|\-–—]\s*(planetadelibros|planeta de libros|casa del libro|fnac(\.es)?|amazon(\.es|\.com)?|goodreads|panini|norma).*$/i, '')
-    .replace(/\s*:\s*Amazon\.es.*$/i, '')
+    .replace(/\s*\(\s*(novela|c[oó]mic|manga|tapa dura|tapa blanda|r[uú]stica|bolsillo|edici[oó]n[^)]*|ed\.[^)]*|spanish edition|ebook|kindle|integral|estuche|vol\.?\s*\d+)\s*\)/gi, '')
+    .replace(/\s*\[\s*(novela|c[oó]mic|tapa dura|tapa blanda|ebook)\s*\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*[:\-–—]\s*$/, '')
     .trim();
 }
 
-function extractAuthorFromDesc(desc = '') {
-  const m = String(desc).match(/(?:de|por|by)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,2})/);
-  return m ? m[1] : '';
+function parseStoreTitleAndAuthor(rawTitle = '', rawDesc = '', hint = {}) {
+  // 1. Remove trailing store branding ("| Planetadelibros", "| Casa del Libro", etc.)
+  let t = String(rawTitle || '')
+    .replace(/\s*[|·]\s*(planetadelibros|planeta de libros|casa del libro|fnac(\.es)?|amazon(\.es|\.com)?|goodreads|panini|norma.*|el corte ingl[eé]s).*$/i, '')
+    .replace(/\s*:\s*Amazon\.es.*$/i, '')
+    .replace(/\s*[-–—]\s*Amazon\.es.*$/i, '')
+    .trim();
+
+  // Detect subtype BEFORE stripping format tags
+  const detectedSubtype = hint.subtypeHint || detectBookSubtypeFromText(t + ' ' + String(rawDesc || ''));
+
+  // 2. Split trailing author from patterns like "Title (novela) - James S. A. Corey"
+  let author = '';
+  const isKnownBookstore = /planetadelibros|casadellibro|fnac|goodreads|amazon/i.test(hint.url || '');
+  const dashParts = t.split(/\s+[-–—]\s+/);
+  if (dashParts.length >= 2) {
+    const candidate = dashParts[dashParts.length - 1].trim();
+    // Accept initials like "James S. A. Corey", "J. R. R. Tolkien", or 2-4 capitalized words
+    const looksLikePerson = /^([A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*\s+){1,4}[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+$/.test(candidate)
+      && !/\b(star wars|novela|volumen|edici[oó]n|tapa|libro|saga|trilog[ií]a|imperio|rep[uú]blica|guerra|alianza|rebelde|jedi|sith)\b/i.test(candidate);
+    if (looksLikePerson || (isKnownBookstore && candidate.length >= 4 && candidate.length <= 42 && /^[A-ZÁÉÍÓÚÑ]/.test(candidate) && !/\d/.test(candidate))) {
+      author = candidate.replace(/^(por|by)\s+/i, '').trim();
+      t = dashParts.slice(0, -1).join(' - ').trim();
+    }
+  }
+
+  // Also check "Title por Author" / "Title by Author" at the end
+  if (!author) {
+    const byMatch = t.match(/\s+(?:por|by)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*){1,4})$/);
+    if (byMatch) {
+      author = byMatch[1].trim();
+      t = t.slice(0, byMatch.index).trim();
+    }
+  }
+
+  // 3. Clean format tags like "(novela)", "(tapa dura)", "(Spanish Edition)" from the title
+  t = stripFormatTags(t);
+
+  // 4. Only trust description author when clearly labeled (NOT random "como Timothy Zahn"!)
+  if (!author && rawDesc) {
+    const desc = String(rawDesc);
+    const explicit = desc.match(/(?:autor(?:a)?|escrit[oa]\s+por|written\s+by)\s*[:\-]?\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*){1,4})/i)
+      || desc.match(/^[^.!?]{0,60}\b(?:de|by)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ.]*){1,4})\s*[.,]/);
+    if (explicit) {
+      const candidate = explicit[1].trim();
+      if (!/\b(star wars|planeta|espana|españa|imperio|alianza|jedi)\b/i.test(candidate)) {
+        author = candidate;
+      }
+    }
+  }
+
+  return { title: t, author, bookSubtype: detectedSubtype };
 }
 
 async function fetchJsonLinkMeta(hint) {
@@ -167,16 +218,15 @@ async function fetchJsonLinkMeta(hint) {
     if (!res.ok) return null;
     const d = await res.json();
     const coverUrl = (Array.isArray(d.images) && d.images.find((u) => /^https?:\/\//i.test(u) && !/favicon|logo|sprite|icon/i.test(u))) || '';
-    const cleanTitle = cleanStoreTitle(d.title || hint.displayTitle || '');
-    if (!cleanTitle && !coverUrl) return null;
-    const author = extractAuthorFromDesc(d.description || '');
+    const parsed = parseStoreTitleAndAuthor(d.title || hint.displayTitle || '', d.description || '', hint);
+    if (!parsed.title && !coverUrl) return null;
     return {
       source: hint.store || 'Enlace web',
-      title: cleanTitle || hint.displayTitle,
-      subtitle: [author, hint.publisher || ''].filter(Boolean).join(' · '),
+      title: parsed.title || hint.displayTitle,
+      subtitle: [parsed.author, hint.publisher || ''].filter(Boolean).join(' · '),
       store: hint.store || '',
       coverUrl,
-      bookSubtype: hint.subtypeHint || detectBookSubtypeFromText(cleanTitle + ' ' + (d.description || '')),
+      bookSubtype: parsed.bookSubtype,
       notes: d.description ? String(d.description).slice(0, 320) : '',
       link: hint.url
     };
@@ -199,20 +249,22 @@ async function fetchMicrolinkMeta(hint) {
     const d = json?.data;
     if (!d || (!d.title && !d.image?.url)) return null;
 
-    const cleanTitle = cleanStoreTitle(d.title || hint.displayTitle || '');
-    const author = d.author || extractAuthorFromDesc(d.description || '');
-    const subtitle = [author, hint.publisher || d.publisher || ''].filter(Boolean).join(' · ');
+    const parsed = parseStoreTitleAndAuthor(d.title || hint.displayTitle || '', d.description || '', hint);
+    // Prefer author parsed directly from the store title ("Title - Author") over noisy meta.author!
+    const cleanMetaAuthor = d.author && !/planetadelibros|planeta|casadellibro|fnac|amazon/i.test(d.author) ? d.author.trim() : '';
+    const author = parsed.author || cleanMetaAuthor;
+    const subtitle = [author, hint.publisher || (d.publisher && !/planetadelibros/i.test(d.publisher) ? d.publisher : '')].filter(Boolean).join(' · ');
     const coverUrl = d.image?.url || '';
     const validCover = coverUrl && /^https?:\/\//i.test(coverUrl) && !/favicon|logo/i.test(coverUrl) ? coverUrl : '';
 
-    if (!cleanTitle) return null;
+    if (!parsed.title) return null;
     return {
       source: hint.store || 'Enlace web',
-      title: cleanTitle,
+      title: parsed.title,
       subtitle,
       store: hint.store || '',
       coverUrl: validCover,
-      bookSubtype: hint.subtypeHint || detectBookSubtypeFromText(cleanTitle + ' ' + (d.description || '')),
+      bookSubtype: parsed.bookSubtype,
       notes: d.description ? String(d.description).slice(0, 320) : '',
       link: hint.url
     };
@@ -249,7 +301,7 @@ async function fetchGoogleBooksQuery(q, mode = 'query') {
         const pub = v.publisher || '';
         return {
           source: 'Google Books',
-          title: v.title + (v.subtitle ? `: ${v.subtitle}` : ''),
+          title: stripFormatTags(v.title + (v.subtitle ? `: ${v.subtitle}` : '')),
           subtitle: [authors, pub].filter(Boolean).join(' · '),
           coverUrl: upgradeGoogleThumb(v.imageLinks?.medium || v.imageLinks?.thumbnail || v.imageLinks?.smallThumbnail || ''),
           notes: v.description ? String(v.description).replace(/<[^>]+>/g, '').slice(0, 320) : ''
@@ -276,7 +328,7 @@ async function fetchOpenLibraryQuery(q, mode = 'query') {
           : (Array.isArray(d.isbn) && d.isbn[0] ? `https://covers.openlibrary.org/b/isbn/${d.isbn[0]}-L.jpg` : '');
         return {
           source: 'Open Library',
-          title: d.title + (d.subtitle ? `: ${d.subtitle}` : ''),
+          title: stripFormatTags(d.title + (d.subtitle ? `: ${d.subtitle}` : '')),
           subtitle: [authors, pub].filter(Boolean).join(' · '),
           coverUrl,
           notes: ''
