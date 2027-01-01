@@ -127,7 +127,7 @@ function applyTheme() {
   const theme = store.settings.theme === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', theme);
   const meta = document.getElementById('metaThemeColor');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#F1F6FC' : '#070B12');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#F1F6FC' : '#090C18');
 
   const btnIcon = theme === 'light' ? icon('moon', 17) : icon('sun', 17);
   const dBtn = document.getElementById('themeToggleDesktop');
@@ -1169,8 +1169,8 @@ function renderSettings(root) {
       <section class="settings-card">
         <h3>${icon('palette', 20)} Hologramas, tema y objetivos ${s.activeYear}</h3>
         <div class="settings-actions">
-          <button type="button" class="btn ${s.theme === 'dark' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="dark">${icon('moon', 15)} Holograma Noche</button>
-          <button type="button" class="btn ${s.theme === 'light' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="light">${icon('sun', 15)} Holograma Día</button>
+          <button type="button" class="btn ${s.theme === 'dark' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="dark">${icon('moon', 15)} Fulcrum Noche</button>
+          <button type="button" class="btn ${s.theme === 'light' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="light">${icon('sun', 15)} Fulcrum Día</button>
         </div>
         <label class="switch-row">
           <span>Convertir todas las portadas en hologramas</span>

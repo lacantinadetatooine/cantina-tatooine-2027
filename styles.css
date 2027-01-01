@@ -8,44 +8,44 @@
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Holograma / Mesa Dejarik (Default) */
-  --bg: #070B12;
-  --bg-elevated: #0C1320;
-  --surface: #101827;
-  --surface-2: #162135;
-  --surface-hover: #1C2A42;
-  --sidebar-bg: #050910;
+  /* Fulcrum × Holograma (Ahsoka Indigo + Turquesa + Sable Blanco + Coral Togruta) */
+  --bg: #090C18;
+  --bg-elevated: #0E1325;
+  --surface: #13192D;
+  --surface-2: #1B233D;
+  --surface-hover: #222C4D;
+  --sidebar-bg: #070914;
 
-  --text: #F2F7FF;
-  --text-secondary: #9CB2CE;
-  --text-muted: #6C819D;
+  --text: #F5F8FF;
+  --text-secondary: #A5B3D4;
+  --text-muted: #7080A6;
 
-  --border: rgba(114, 198, 255, 0.14);
-  --border-strong: rgba(114, 198, 255, 0.3);
+  --border: rgba(40, 212, 212, 0.16);
+  --border-strong: rgba(40, 212, 212, 0.34);
 
-  /* Holographic Accents — Ice Blue, Teal & Subtle Starlight Gold */
-  --rebel: #5FB8FF;
-  --rebel-hover: #83CAFF;
-  --rebel-soft: rgba(95, 184, 255, 0.16);
-  --rebel-border: rgba(95, 184, 255, 0.42);
+  /* Fulcrum Accents */
+  --rebel: #2DD4D4;
+  --rebel-hover: #62EBEB;
+  --rebel-soft: rgba(45, 212, 212, 0.16);
+  --rebel-border: rgba(45, 212, 212, 0.44);
 
-  --gold: #F0C66B;
-  --gold-soft: rgba(240, 198, 107, 0.14);
-  --gold-border: rgba(240, 198, 107, 0.36);
+  --gold: #F47E45;
+  --gold-soft: rgba(244, 126, 69, 0.16);
+  --gold-border: rgba(244, 126, 69, 0.42);
 
-  --sage: #45E0C6;
-  --sage-soft: rgba(69, 224, 198, 0.15);
-  --sage-border: rgba(69, 224, 198, 0.42);
+  --sage: #3FE0B8;
+  --sage-soft: rgba(63, 224, 184, 0.16);
+  --sage-border: rgba(63, 224, 184, 0.42);
 
-  --sky: #74C4FF;
-  --sky-soft: rgba(116, 196, 255, 0.16);
-  --sky-border: rgba(116, 196, 255, 0.42);
+  --sky: #70E6E6;
+  --sky-soft: rgba(112, 230, 230, 0.15);
+  --sky-border: rgba(112, 230, 230, 0.4);
 
-  --marvel: #F27280;
-  --marvel-soft: rgba(242, 114, 128, 0.16);
+  --marvel: #FF8C69;
+  --marvel-soft: rgba(255, 140, 105, 0.16);
 
-  --danger: #F06A78;
-  --danger-soft: rgba(240, 106, 120, 0.14);
+  --danger: #F26B7A;
+  --danger-soft: rgba(242, 107, 122, 0.14);
 
   --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.24);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.34);
@@ -144,17 +144,17 @@ img {
   display: none !important;
 }
 
-/* Ambient Hologram grid & glow backdrop */
+/* Ambient Fulcrum Hologram grid & dual turquoise/coral glow */
 .app-ambient {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(640px 440px at 86% -4%, rgba(95, 184, 255, 0.16), transparent 68%),
-    radial-gradient(540px 380px at 10% 96%, rgba(69, 224, 198, 0.09), transparent 70%),
-    linear-gradient(rgba(95, 184, 255, 0.032) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(95, 184, 255, 0.032) 1px, transparent 1px);
+    radial-gradient(660px 440px at 88% -6%, rgba(45, 212, 212, 0.16), transparent 68%),
+    radial-gradient(560px 380px at 8% 96%, rgba(244, 126, 69, 0.12), transparent 70%),
+    linear-gradient(rgba(45, 212, 212, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45, 212, 212, 0.032) 1px, transparent 1px);
   background-size: auto, auto, 38px 38px, 38px 38px;
 }
 
@@ -612,14 +612,14 @@ img {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #5FB8FF, #2980E8);
-  color: #051120;
+  background: linear-gradient(135deg, #2DD4D4, #1B9DA8);
+  color: #06181A;
   font-weight: 700;
-  box-shadow: 0 6px 20px rgba(95, 184, 255, 0.3);
+  box-shadow: 0 6px 20px rgba(45, 212, 212, 0.3);
 }
 
 .btn-primary:hover {
-  background: linear-gradient(135deg, #83CAFF, #3C93F5);
+  background: linear-gradient(135deg, #5CEBEB, #28B8C4);
 }
 
 [data-theme="light"] .btn-primary {
@@ -627,10 +627,10 @@ img {
 }
 
 .btn-gold {
-  background: linear-gradient(135deg, #45E0C6, #17A8B0);
-  color: #041A1C;
+  background: linear-gradient(135deg, #F47E45, #DB5F2B);
+  color: #1B0C05;
   font-weight: 700;
-  box-shadow: 0 6px 18px rgba(69, 224, 198, 0.24);
+  box-shadow: 0 6px 18px rgba(244, 126, 69, 0.28);
 }
 
 .btn-secondary {
@@ -675,14 +675,14 @@ img {
   border-radius: var(--radius-lg);
   padding: 24px 26px;
   background:
-    linear-gradient(128deg, rgba(95, 184, 255, 0.16) 0%, rgba(16, 24, 39, 0.96) 54%, rgba(69, 224, 198, 0.12) 100%);
+    linear-gradient(126deg, rgba(45, 212, 212, 0.18) 0%, rgba(19, 25, 45, 0.96) 54%, rgba(244, 126, 69, 0.16) 100%);
   border: 1px solid var(--rebel-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
   margin-bottom: 18px;
-  box-shadow: var(--shadow-md), 0 0 36px rgba(95, 184, 255, 0.1);
+  box-shadow: var(--shadow-md), 0 0 36px rgba(45, 212, 212, 0.12);
 }
 
 [data-theme="light"] .hero-card {
@@ -1208,8 +1208,9 @@ img {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(220px 180px at 50% 44%, rgba(95, 184, 255, 0.2), transparent 72%),
-    linear-gradient(180deg, #070C16 0%, #0C1829 100%);
+    radial-gradient(240px 180px at 50% 44%, rgba(45, 212, 212, 0.22), transparent 72%),
+    radial-gradient(180px 120px at 78% 18%, rgba(244, 126, 69, 0.1), transparent 70%),
+    linear-gradient(180deg, #070A16 0%, #0E162E 100%);
   overflow: hidden;
   cursor: pointer;
 }
@@ -1285,10 +1286,10 @@ img {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   overflow: hidden;
-  border: 1.5px solid rgba(116, 206, 255, 0.72);
+  border: 1.5px solid rgba(92, 239, 239, 0.78);
   box-shadow:
-    0 0 20px rgba(95, 184, 255, 0.38),
-    inset 0 0 18px rgba(95, 184, 255, 0.25);
+    0 0 22px rgba(45, 212, 212, 0.4),
+    inset 0 0 18px rgba(45, 212, 212, 0.24);
 }
 
 .is-color .holo-face {
@@ -1300,7 +1301,7 @@ img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: grayscale(100%) brightness(1.14) contrast(1.22) sepia(100%) hue-rotate(168deg) saturate(380%);
+  filter: grayscale(100%) brightness(1.16) contrast(1.2) sepia(100%) hue-rotate(138deg) saturate(330%);
   opacity: 0.92;
   transition: filter 0.3s ease, opacity 0.3s ease;
 }
@@ -1312,8 +1313,8 @@ img {
 
 .holo-back {
   transform: rotateY(180deg);
-  background: linear-gradient(155deg, rgba(16, 48, 84, 0.88), rgba(6, 17, 32, 0.94));
-  color: #8FD8FF;
+  background: linear-gradient(155deg, rgba(16, 56, 68, 0.88), rgba(10, 14, 30, 0.95));
+  color: #70EFEF;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1377,7 +1378,7 @@ img {
   transform: translateX(-50%);
   width: 62%;
   height: 26px;
-  background: radial-gradient(ellipse at 50% 88%, rgba(95, 184, 255, 0.5), rgba(95, 184, 255, 0.1) 58%, transparent 78%);
+  background: radial-gradient(ellipse at 50% 88%, rgba(45, 212, 212, 0.56), rgba(45, 212, 212, 0.12) 58%, transparent 78%);
   clip-path: polygon(16% 0%, 84% 0%, 100% 100%, 0% 100%);
   pointer-events: none;
   z-index: 1;
@@ -1392,9 +1393,9 @@ img {
   width: 54%;
   height: 12px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, #C3EEFF 0%, #44A8FF 42%, rgba(16, 42, 74, 0.92) 72%, #070B12 100%);
-  border: 1.5px solid rgba(145, 224, 255, 0.85);
-  box-shadow: 0 0 22px rgba(95, 184, 255, 0.72);
+  background: radial-gradient(ellipse at center, #ECFFFF 0%, #2DD4D4 44%, rgba(16, 46, 60, 0.92) 74%, #090C18 100%);
+  border: 1.5px solid rgba(114, 244, 244, 0.9);
+  box-shadow: 0 0 22px rgba(45, 212, 212, 0.72), 0 0 38px rgba(244, 126, 69, 0.24);
   pointer-events: none;
   z-index: 2;
   transition: opacity 0.25s ease;
@@ -2564,11 +2565,11 @@ img {
   height: 52px;
   margin-top: -18px;
   border-radius: 17px;
-  background: linear-gradient(135deg, #5FB8FF, #2980E8);
-  color: #051120;
+  background: linear-gradient(135deg, #2DD4D4, #1B9DA8);
+  color: #06181A;
   display: grid;
   place-items: center;
-  box-shadow: 0 10px 24px rgba(95, 184, 255, 0.42);
+  box-shadow: 0 10px 24px rgba(45, 212, 212, 0.42);
   border: 3px solid var(--bg);
 }
 

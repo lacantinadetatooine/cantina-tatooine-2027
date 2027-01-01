@@ -2,9 +2,10 @@
 
 export const REBEL_EMBLEM_SVG = `
 <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="rebel-emblem-svg">
-  <circle cx="32" cy="32" r="29" stroke="currentColor" stroke-opacity="0.28" stroke-width="2"/>
-  <path fill="currentColor" d="M32 10.5C29.4 14.4 28.2 17.8 28.2 21.5C28.2 24.6 29.8 27.2 32 29C34.2 27.2 35.8 24.6 35.8 21.5C35.8 17.8 34.6 14.4 32 10.5Z"/>
-  <path fill="currentColor" d="M32 49.5C20 49.5 12 40.8 12 29.8C12 22.4 16 16 21.8 12.2C19.2 16 17.8 20.8 18.1 25.8C18.6 34.5 24.2 40.4 30.8 40.9C28.7 38.2 27.4 35.1 27.4 31.6C27.4 29 28.4 26.4 30 24.5C29.4 29 30.2 32.9 32 35.9C33.8 32.9 34.6 29 34 24.5C35.6 26.4 36.6 29 36.6 31.6C36.6 35.1 35.3 38.2 33.2 40.9C39.8 40.4 45.4 34.5 45.9 25.8C46.2 20.8 44.8 16 42.2 12.2C48 16 52 22.4 52 29.8C52 40.8 44 49.5 32 49.5Z"/>
+  <circle cx="32" cy="32" r="28" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.8"/>
+  <path d="M32 8L53 32L32 56L11 32L32 8Z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" fill="currentColor" fill-opacity="0.14"/>
+  <path d="M32 16L43 32L32 48L21 32L32 16Z" fill="#F5F8FF" fill-opacity="0.92"/>
+  <path d="M32 23L37 32L32 41L27 32L32 23Z" fill="#F47E45"/>
 </svg>`;
 
 export const TWIN_SUNS_SVG = `
