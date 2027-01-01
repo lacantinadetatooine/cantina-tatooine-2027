@@ -59,6 +59,8 @@ const DEFAULT_SETTINGS = {
   theme: 'dark',
   activeYear: 2027,
   includeLinkedPrices: true,
+  hologramMode: true,
+  hologramSpin: true,
   supabaseUrl: '',
   supabaseAnonKey: '',
   lastSyncedAt: null,

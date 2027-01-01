@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>La Cantina de Tatooine · Datapad 2027</title>
   <meta name="description" content="Registro rebelde para La Cantina de Tatooine 2027: cómics de Star Wars y Marvel, libros, arte y estudio, películas de cine, compras, contenido de redes y Recap 2027.">
-  <meta name="theme-color" content="#14191F" id="metaThemeColor">
+  <meta name="theme-color" content="#070B12" id="metaThemeColor">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -113,6 +113,13 @@
         </div>
 
         <div class="topbar-actions">
+          <button type="button" class="holo-chip-btn active" id="topbarHoloToggle" title="Activar/desactivar efecto holograma en las portadas">
+            <span data-icon="sparkles" data-size="14"></span>
+            <span>Holo</span>
+          </button>
+          <button type="button" class="holo-chip-btn active" id="topbarSpinToggle" title="Pausar/reanudar giro 3D (al pausar vuelve al frontal)">
+            <span id="topbarSpinLabel">Girar</span>
+          </button>
           <button type="button" class="year-chip" id="yearPickerBtn" title="Cambiar temporada / año">
             <span id="activeYearLabel">2027</span>
             <span data-icon="chevronDown"></span>

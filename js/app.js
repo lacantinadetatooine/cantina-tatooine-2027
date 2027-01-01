@@ -127,13 +127,78 @@ function applyTheme() {
   const theme = store.settings.theme === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', theme);
   const meta = document.getElementById('metaThemeColor');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#F4EBDD' : '#14191F');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#F1F6FC' : '#070B12');
 
   const btnIcon = theme === 'light' ? icon('moon', 17) : icon('sun', 17);
   const dBtn = document.getElementById('themeToggleDesktop');
   const mBtn = document.getElementById('themeToggleMobile');
   if (dBtn) dBtn.innerHTML = btnIcon;
   if (mBtn) mBtn.innerHTML = btnIcon;
+
+  updateHoloHeaderButtons();
+}
+
+function updateHoloHeaderButtons() {
+  const holoOn = store.settings.hologramMode !== false;
+  const spinOn = store.settings.hologramSpin !== false;
+  const holoBtn = document.getElementById('topbarHoloToggle');
+  const spinBtn = document.getElementById('topbarSpinToggle');
+  const spinLbl = document.getElementById('topbarSpinLabel');
+  if (holoBtn) {
+    holoBtn.classList.toggle('active', holoOn);
+    holoBtn.title = holoOn ? 'Holograma activado (pulsa para ver color original)' : 'Color original (pulsa para activar holograma)';
+  }
+  if (spinBtn) {
+    spinBtn.classList.toggle('active', spinOn && holoOn);
+    spinBtn.style.opacity = holoOn ? '1' : '0.5';
+    spinBtn.disabled = !holoOn;
+  }
+  if (spinLbl) {
+    spinLbl.textContent = spinOn ? 'Girar ON' : 'Frontal';
+  }
+}
+
+function renderHoloCoverHTML(item, idx = 0, overrides = null) {
+  const holoOn = overrides ? overrides.holo : (store.settings.hologramMode !== false);
+  const spinOn = overrides ? overrides.spin : (store.settings.hologramSpin !== false);
+  const delay = -((idx * 1.4) % 9);
+  const dur = 8.5 + (idx % 3) * 1.2;
+  const sub = item.type === 'comic'
+    ? (item.universe || 'Star Wars')
+    : item.type === 'book'
+      ? (BOOK_SUBTYPES.find((b) => b.value === item.bookSubtype)?.label || 'Libro')
+      : item.type === 'movie'
+        ? 'Película de cine'
+        : 'La Cantina 2027';
+
+  return `
+    <div class="holo-stage-card ${holoOn ? '' : 'is-color'}" data-detail="${esc(item.id)}">
+      <div class="holo-scene ${spinOn && holoOn ? 'is-spinning' : 'is-paused'}" style="--spin-dur:${dur}s;--spin-delay:${delay}s;">
+        <div class="holo-rotor">
+          <div class="holo-face holo-front">
+            <img src="${esc(getCoverSrc(item))}" alt="${esc(item.title)}" loading="lazy">
+            <div class="holo-scanlines"></div>
+          </div>
+          <div class="holo-face holo-back">
+            ${REBEL_EMBLEM_SVG}
+            <div class="holo-back-label">La Cantina</div>
+            <div class="holo-back-sub">${esc(sub)}</div>
+            <div class="holo-scanlines"></div>
+          </div>
+        </div>
+      </div>
+      <div class="holo-beam"></div>
+      <div class="holo-pedestal"></div>
+      <div class="cover-badges-top">
+        ${getBadgeHTML(item)}
+        ${item.price ? `<span class="badge badge-price">${formatEUR(item.price)}</span>` : ''}
+      </div>
+      <div class="cover-rating-bottom">
+        ${item.rating ? `<span class="rating-pill">${icon('star', 11)} ${item.rating}/5</span>` : '<span></span>'}
+        <span class="content-pill ${esc(item.contentStatus || 'guardado')}">${esc(contentStatusLabel(item.contentStatus))}</span>
+      </div>
+    </div>
+  `;
 }
 
 function updateSyncUI() {
@@ -547,19 +612,9 @@ function renderItemsCollection(items, emptyConfig) {
 
   return `
     <div class="items-grid">
-      ${items.map((item) => `
+      ${items.map((item, idx) => `
         <article class="item-card">
-          <div class="card-cover-wrap" data-detail="${esc(item.id)}">
-            <img class="card-cover" src="${esc(getCoverSrc(item))}" alt="${esc(item.title)}" loading="lazy">
-            <div class="cover-badges-top">
-              ${getBadgeHTML(item)}
-              ${item.price ? `<span class="badge badge-price">${formatEUR(item.price)}</span>` : ''}
-            </div>
-            <div class="cover-rating-bottom">
-              ${item.rating ? `<span class="rating-pill">${icon('star', 11)} ${item.rating}/5</span>` : '<span></span>'}
-              <span class="content-pill ${esc(item.contentStatus || 'guardado')}">${esc(contentStatusLabel(item.contentStatus))}</span>
-            </div>
-          </div>
+          ${renderHoloCoverHTML(item, idx)}
           <div class="card-body">
             <h3 class="card-title" data-detail="${esc(item.id)}">${esc(item.title)}</h3>
             ${item.subtitle ? `<div class="card-subtitle">${esc(item.subtitle)}</div>` : ''}
@@ -1110,13 +1165,21 @@ function renderSettings(root) {
         </div>
       </section>
 
-      <!-- Theme & Goals -->
+      <!-- Theme, Holograms & Goals -->
       <section class="settings-card">
-        <h3>${icon('palette', 20)} Apariencia y objetivos ${s.activeYear}</h3>
+        <h3>${icon('palette', 20)} Hologramas, tema y objetivos ${s.activeYear}</h3>
         <div class="settings-actions">
-          <button type="button" class="btn ${s.theme === 'dark' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="dark">${icon('moon', 15)} Alianza Rebelde (Oscuro)</button>
-          <button type="button" class="btn ${s.theme === 'light' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="light">${icon('sun', 15)} Pergamino Tatooine (Claro)</button>
+          <button type="button" class="btn ${s.theme === 'dark' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="dark">${icon('moon', 15)} Holograma Noche</button>
+          <button type="button" class="btn ${s.theme === 'light' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-set-theme="light">${icon('sun', 15)} Holograma Día</button>
         </div>
+        <label class="switch-row">
+          <span>Convertir todas las portadas en hologramas</span>
+          <input type="checkbox" id="toggleHoloModeSetting" ${s.hologramMode !== false ? 'checked' : ''}>
+        </label>
+        <label class="switch-row">
+          <span>Giro 3D automático (al pausar vuelve al frontal)</span>
+          <input type="checkbox" id="toggleHoloSpinSetting" ${s.hologramSpin !== false ? 'checked' : ''}>
+        </label>
         <div class="form-grid" style="margin-top:6px">
           <div class="form-field">
             <label>Meta cómics</label>
@@ -1565,55 +1628,87 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
 
 function openDetailModal(item) {
   if (!item) return;
-  openModal(`
-    <div class="modal-head">
-      <h2 id="modalTitle">Ficha del registro</h2>
-      <button type="button" class="icon-btn" id="modalCloseBtn">${icon('x', 18)}</button>
-    </div>
-    <div class="modal-body">
-      <div class="detail-top">
-        <img class="detail-cover" src="${esc(getCoverSrc(item))}" alt="${esc(item.title)}">
-        <div class="detail-meta">
-          <div style="display:flex;gap:6px;flex-wrap:wrap">${getBadgeHTML(item)}${item.price ? `<span class="badge badge-price">${formatEUR(item.price)}</span>` : ''}</div>
-          <h3>${esc(item.title)}</h3>
-          ${item.subtitle ? `<p style="color:var(--text-secondary);font-size:13.5px">${esc(item.subtitle)}</p>` : ''}
-          ${item.rating ? `<div style="color:var(--gold);font-size:15px">${'★'.repeat(item.rating)}${'☆'.repeat(5 - item.rating)}</div>` : ''}
-          <div style="font-size:12.5px;color:var(--text-muted)">
-            ${item.store ? `Tienda: ${esc(item.store)} · ` : ''}Año ${item.year}
-            ${item.dateFinished ? `<br>Terminado: ${formatDateES(item.dateFinished)}` : ''}
+  let localHolo = store.settings.hologramMode !== false;
+  let localSpin = store.settings.hologramSpin !== false;
+
+  function renderDetail() {
+    const fresh = store.getById(item.id) || item;
+    openModal(`
+      <div class="modal-head">
+        <h2 id="modalTitle">Proyección del registro</h2>
+        <button type="button" class="icon-btn" id="modalCloseBtn">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-top">
+          <div class="detail-holo-wrap" id="detailHoloStage">
+            ${renderHoloCoverHTML(fresh, 0, { holo: localHolo, spin: localSpin })}
           </div>
-          ${item.link ? `<a class="btn btn-sm btn-ghost" style="align-self:flex-start" href="${esc(item.link)}" target="_blank" rel="noopener">${icon('external', 14)} Abrir enlace</a>` : ''}
+          <div class="detail-meta">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${getBadgeHTML(fresh)}${fresh.price ? `<span class="badge badge-price">${formatEUR(fresh.price)}</span>` : ''}</div>
+            <h3>${esc(fresh.title)}</h3>
+            ${fresh.subtitle ? `<p style="color:var(--text-secondary);font-size:13.5px">${esc(fresh.subtitle)}</p>` : ''}
+            ${fresh.rating ? `<div style="color:var(--gold);font-size:15px">${'★'.repeat(fresh.rating)}${'☆'.repeat(5 - fresh.rating)}</div>` : ''}
+            <div style="font-size:12.5px;color:var(--text-muted)">
+              ${fresh.store ? `Tienda: ${esc(fresh.store)} · ` : ''}Año ${fresh.year}
+              ${fresh.dateFinished ? `<br>Terminado: ${formatDateES(fresh.dateFinished)}` : ''}
+            </div>
+            <div class="holo-controls-bar" style="margin-top:4px">
+              <button type="button" class="holo-chip-btn ${localHolo ? 'active' : ''}" id="detailToggleHoloBtn">${icon('sparkles', 13)} ${localHolo ? 'Holograma ON' : 'Color original'}</button>
+              <button type="button" class="holo-chip-btn ${localSpin && localHolo ? 'active' : ''}" id="detailToggleSpinBtn" ${localHolo ? '' : 'disabled'}>${localSpin ? 'Pausar (frontal)' : 'Reanudar giro'}</button>
+            </div>
+            ${fresh.link ? `<a class="btn btn-sm btn-ghost" style="align-self:flex-start" href="${esc(fresh.link)}" target="_blank" rel="noopener">${icon('external', 14)} Abrir enlace</a>` : ''}
+          </div>
+        </div>
+
+        ${renderCardReadingAndReview(fresh)}
+
+        ${fresh.tags?.length ? `<div class="filter-row">${fresh.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
+        ${fresh.notes ? `<div class="detail-notes">${esc(fresh.notes)}</div>` : ''}
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost-danger btn-sm" id="detailDeleteBtn">${icon('trash', 15)} Eliminar</button>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn btn-secondary btn-sm" id="detailEditBtn">${icon('edit', 15)} Editar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="detailDoneBtn">Cerrar</button>
         </div>
       </div>
+    `);
 
-      ${renderCardReadingAndReview(item)}
+    const sheet = document.getElementById('modalSheet');
+    sheet.querySelector('#modalCloseBtn')?.addEventListener('click', closeModal);
+    sheet.querySelector('#detailDoneBtn')?.addEventListener('click', closeModal);
+    sheet.querySelector('#detailToggleHoloBtn')?.addEventListener('click', () => {
+      localHolo = !localHolo;
+      renderDetail();
+    });
+    sheet.querySelector('#detailToggleSpinBtn')?.addEventListener('click', () => {
+      localSpin = !localSpin;
+      // Smoothly pause back to front face without full modal re-render flicker
+      const scene = sheet.querySelector('#detailHoloStage .holo-scene');
+      const btn = sheet.querySelector('#detailToggleSpinBtn');
+      if (scene) {
+        scene.classList.toggle('is-spinning', localSpin);
+        scene.classList.toggle('is-paused', !localSpin);
+      }
+      if (btn) {
+        btn.classList.toggle('active', localSpin);
+        btn.textContent = localSpin ? 'Pausar (frontal)' : 'Reanudar giro';
+      }
+    });
+    sheet.querySelector('#detailEditBtn')?.addEventListener('click', () => {
+      openItemFormModal(fresh, fresh.type);
+    });
+    sheet.querySelector('#detailDeleteBtn')?.addEventListener('click', async () => {
+      if (confirm(`¿Eliminar "${fresh.title}"?`)) {
+        await store.deleteItem(fresh.id);
+        closeModal();
+        showToast('Registro eliminado.');
+      }
+    });
+    bindQuickStatusHandlers(sheet, renderDetail);
+  }
 
-      ${item.tags?.length ? `<div class="filter-row">${item.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
-      ${item.notes ? `<div class="detail-notes">${esc(item.notes)}</div>` : ''}
-    </div>
-    <div class="modal-foot">
-      <button type="button" class="btn btn-ghost-danger btn-sm" id="detailDeleteBtn">${icon('trash', 15)} Eliminar</button>
-      <div style="display:flex;gap:8px">
-        <button type="button" class="btn btn-secondary btn-sm" id="detailEditBtn">${icon('edit', 15)} Editar</button>
-        <button type="button" class="btn btn-primary btn-sm" id="detailDoneBtn">Cerrar</button>
-      </div>
-    </div>
-  `);
-
-  const sheet = document.getElementById('modalSheet');
-  sheet.querySelector('#modalCloseBtn')?.addEventListener('click', closeModal);
-  sheet.querySelector('#detailDoneBtn')?.addEventListener('click', closeModal);
-  sheet.querySelector('#detailEditBtn')?.addEventListener('click', () => {
-    openItemFormModal(item, item.type);
-  });
-  sheet.querySelector('#detailDeleteBtn')?.addEventListener('click', async () => {
-    if (confirm(`¿Eliminar "${item.title}"?`)) {
-      await store.deleteItem(item.id);
-      closeModal();
-      showToast('Registro eliminado.');
-    }
-  });
-  bindQuickStatusHandlers(sheet, () => openDetailModal(store.getById(item.id)));
+  renderDetail();
 }
 
 function openYearPickerModal() {
@@ -1953,6 +2048,22 @@ function bindDynamicInputs() {
     });
   }
 
+  const holoSetToggle = root.querySelector('#toggleHoloModeSetting');
+  if (holoSetToggle) {
+    holoSetToggle.addEventListener('change', () => {
+      store.saveSettings({ hologramMode: holoSetToggle.checked });
+      updateHoloHeaderButtons();
+    });
+  }
+
+  const spinSetToggle = root.querySelector('#toggleHoloSpinSetting');
+  if (spinSetToggle) {
+    spinSetToggle.addEventListener('change', () => {
+      store.saveSettings({ hologramSpin: spinSetToggle.checked });
+      updateHoloHeaderButtons();
+    });
+  }
+
   const guestForm = root.querySelector('#guestForm');
   if (guestForm) {
     guestForm.addEventListener('submit', async (e) => {
@@ -2027,6 +2138,28 @@ async function bootstrap() {
   };
   document.getElementById('themeToggleDesktop')?.addEventListener('click', toggleTheme);
   document.getElementById('themeToggleMobile')?.addEventListener('click', toggleTheme);
+
+  document.getElementById('topbarHoloToggle')?.addEventListener('click', () => {
+    const next = !(store.settings.hologramMode !== false);
+    store.saveSettings({ hologramMode: next });
+    updateHoloHeaderButtons();
+    showToast(next ? 'Modo Holograma activado.' : 'Portadas a color original.');
+  });
+
+  document.getElementById('topbarSpinToggle')?.addEventListener('click', () => {
+    const next = !(store.settings.hologramSpin !== false);
+    // Toggle classes in place first so every card smoothly glides back to front face (0deg)!
+    document.querySelectorAll('.holo-scene').forEach((sc) => {
+      sc.classList.toggle('is-spinning', next && store.settings.hologramMode !== false);
+      sc.classList.toggle('is-paused', !next || store.settings.hologramMode === false);
+    });
+    store.settings = { ...store.settings, hologramSpin: next };
+    try {
+      localStorage.setItem('cantina_settings_v1', JSON.stringify(store.settings));
+    } catch {}
+    updateHoloHeaderButtons();
+    showToast(next ? 'Giro 3D reanudado.' : 'Giro pausado en vista frontal.');
+  });
 
   document.getElementById('sidebarSyncPill')?.addEventListener('click', () => navigate('settings'));
   document.getElementById('headerSyncBtn')?.addEventListener('click', () => navigate('settings'));
