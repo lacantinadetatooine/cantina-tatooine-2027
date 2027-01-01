@@ -1223,7 +1223,11 @@ img {
 
 .holo-stage-card.is-color {
   background: var(--bg-elevated);
-  padding: 12px 12px 12px;
+  padding: 44px 14px 44px;
+}
+
+.detail-holo-wrap .holo-stage-card.is-color {
+  padding: 12px;
 }
 
 .holo-stage-card::before {
@@ -1244,9 +1248,18 @@ img {
 .holo-scene {
   position: relative;
   z-index: 2;
-  width: 66%;
   height: 100%;
+  width: auto;
+  max-width: 78%;
+  aspect-ratio: 2 / 3;
   perspective: 950px;
+}
+
+.holo-stage-card.is-color .holo-scene {
+  max-width: 100%;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 2 / 3;
 }
 
 .holo-scene.is-spinning {
@@ -1293,22 +1306,33 @@ img {
 }
 
 .is-color .holo-face {
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.holo-front {
+  background: rgba(9, 12, 24, 0.72);
+}
+
+.is-color .holo-front {
+  background: transparent;
 }
 
 .holo-front img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   filter: grayscale(100%) brightness(1.16) contrast(1.2) sepia(100%) hue-rotate(138deg) saturate(330%);
   opacity: 0.92;
   transition: filter 0.3s ease, opacity 0.3s ease;
 }
 
 .is-color .holo-front img {
+  object-fit: contain;
   filter: none;
   opacity: 1;
+  border-radius: 10px;
 }
 
 .holo-back {
@@ -1420,7 +1444,10 @@ img {
 }
 
 .detail-holo-wrap .holo-scene {
-  width: 78%;
+  height: 100%;
+  width: auto;
+  max-width: 86%;
+  aspect-ratio: 2 / 3;
 }
 
 .detail-holo-wrap .holo-beam {

@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=15';
+import { lookupMediaData, isProbablyImageUrl, loadPlanetaCatalog, searchPlanetaCatalog } from './lookup.js?v=16';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
