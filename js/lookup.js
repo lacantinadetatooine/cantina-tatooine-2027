@@ -287,17 +287,35 @@ async function fetchOpenLibraryQuery(q, mode = 'query') {
   }
 }
 
-function dedupeAndSort(list) {
+function dedupeAndSort(list, queryText = '') {
   const seen = new Set();
+  const tokens = String(queryText || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+
+  const scoreOf = (r) => {
+    const hay = `${r.title} ${r.subtitle}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let score = 0;
+    for (const t of tokens) {
+      if (hay.includes(t)) score += 3;
+    }
+    if (r.coverUrl) score += 2;
+    if (!r.isUrlFallback && r.source && !r.source.includes('desde URL')) score += 1;
+    if (/\bstar wars\b/i.test(queryText) && /\bstar wars\b/i.test(r.title)) score += 4;
+    return score;
+  };
+
   const out = [];
   for (const r of list) {
-    const key = r.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 36);
+    const key = r.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 38);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(r);
+    out.push({ ...r, _score: scoreOf(r) });
   }
-  out.sort((a, b) => (b.coverUrl ? 1 : 0) - (a.coverUrl ? 1 : 0));
-  return out.slice(0, 8);
+  out.sort((a, b) => b._score - a._score);
+  return out.slice(0, 8).map(({ _score, ...rest }) => rest);
 }
 
 export async function lookupMediaData(rawInput) {
@@ -311,7 +329,7 @@ export async function lookupMediaData(rawInput) {
   // 1. Direct Google Books volume id
   if (hint.kind === 'google_id') {
     collected = await fetchGoogleBooksQuery(hint.query, 'google_id');
-    return { hint, results: dedupeAndSort(collected) };
+    return { hint, results: dedupeAndSort(collected, hint.query) };
   }
 
   // 2. When a real webpage URL is pasted, try OpenGraph metadata via Microlink & JsonLink in parallel!
@@ -364,5 +382,5 @@ export async function lookupMediaData(rawInput) {
     link: r.link || hint.url || ''
   }));
 
-  return { hint, results: dedupeAndSort(collected) };
+  return { hint, results: dedupeAndSort(collected, hint.slug || hint.displayTitle || hint.query) };
 }

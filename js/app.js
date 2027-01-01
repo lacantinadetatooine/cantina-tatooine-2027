@@ -16,7 +16,7 @@ import {
 import { cloudSync } from './sync.js';
 import { icon, hydrateIcons, REBEL_EMBLEM_SVG, TWIN_SUNS_SVG, generatePosterDataUrl } from './icons.js';
 import { computeRecapStats, openWrappedDeck, downloadRecapPNG } from './recap.js';
-import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=12';
+import { lookupMediaData, isProbablyImageUrl } from './lookup.js?v=13';
 
 const ROUTES = {
   home: { title: 'Cantina', kicker: 'PANEL DE MANDO FULCRUM' },
@@ -1495,19 +1495,24 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
       window.open(`https://www.google.com/search?tbm=isch&q=${q}`, '_blank', 'noopener');
     });
 
-    // Smart Auto-fill search (Title, ISBN or Book/Comic URL)
+    // Smart Auto-fill search with request sequence guard (prevents older slow responses overwriting newer searches!)
+    let lookupSeq = 0;
     const runLookup = async (rawVal) => {
       const q = String(rawVal ?? sheet.querySelector('#lookupQueryInput')?.value ?? '').trim();
       const statusEl = sheet.querySelector('#lookupStatus');
       const resultsEl = sheet.querySelector('#lookupResults');
       if (!q || !statusEl || !resultsEl) return;
 
-      statusEl.textContent = 'Buscando en Google Books y Open Library…';
+      const mySeq = ++lookupSeq;
+      statusEl.textContent = 'Buscando datos y portada…';
       resultsEl.classList.add('hidden');
       resultsEl.innerHTML = '';
 
       try {
         const { hint, results } = await lookupMediaData(q);
+        // Ignore stale response if user already started another search or closed modal
+        if (mySeq !== lookupSeq || !document.body.contains(resultsEl)) return;
+
         if (!results.length) {
           statusEl.textContent = hint.kind === 'unknown_url'
             ? 'Esa URL no incluye ISBN ni título legible. Prueba a escribir el nombre del libro o su ISBN.'
@@ -1516,7 +1521,7 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
         }
 
         statusEl.textContent = results.length === 1 && results[0].isUrlFallback
-          ? 'Libro muy reciente (aún sin ficha en bases públicas). Ya puedes rellenar título, tienda y tipo desde el enlace y añadir la portada.'
+          ? 'Libro muy reciente (sin ficha pública aún). Pulsa Usar para rellenar título, tienda y tipo desde el enlace y luego pega la portada (Ctrl+V o Buscar portada).'
           : `Encontramos ${results.length} coincidencia(s)${hint.kind === 'isbn' ? ` (ISBN ${hint.isbn})` : hint.store ? ` · ${hint.store}` : ''}. Pulsa una para rellenar:`;
         resultsEl.innerHTML = results.map((r, idx) => `
           <button type="button" class="lookup-item" data-pick-result="${idx}">
@@ -1539,28 +1544,42 @@ function openItemFormModal(existing = null, defaultType = 'comic') {
             const notesEl = sheet.querySelector('#fNotes');
             const storeEl = sheet.querySelector('#fStore');
             const subtypeEl = sheet.querySelector('#fBookSubtype');
-            if (titleEl) titleEl.value = picked.title;
-            if (subEl && picked.subtitle) subEl.value = picked.subtitle;
-            if (storeEl && !storeEl.value.trim() && picked.store) storeEl.value = picked.store;
+            const box = sheet.querySelector('#coverPreviewBox');
+            const urlInp = sheet.querySelector('#fCoverUrl');
+            const cHint = sheet.querySelector('#coverHint');
+
+            // Replace ALL fields cleanly so nothing leaks from a previous lookup!
+            if (titleEl) titleEl.value = picked.title || '';
+            if (subEl) subEl.value = picked.subtitle || '';
+            if (storeEl) storeEl.value = picked.store || '';
             if (subtypeEl && picked.bookSubtype) subtypeEl.value = picked.bookSubtype;
-            if (notesEl && !notesEl.value.trim() && picked.notes) notesEl.value = picked.notes;
+            if (notesEl) notesEl.value = picked.notes || '';
+
             if (picked.coverUrl) {
               state.coverUrl = picked.coverUrl;
               state.coverSource = 'url';
               state.coverMode = 'url';
-              const box = sheet.querySelector('#coverPreviewBox');
-              const urlInp = sheet.querySelector('#fCoverUrl');
-              const cHint = sheet.querySelector('#coverHint');
               if (box) box.innerHTML = `<img src="${esc(picked.coverUrl)}" alt="Vista previa">`;
               if (urlInp) urlInp.value = picked.coverUrl;
               if (cHint) cHint.textContent = `Portada cargada desde ${picked.source}.`;
+            } else {
+              // Clear previous cover so a stale photo NEVER sticks to a different book!
+              state.coverUrl = '';
+              state.coverSource = null;
+              if (box) box.innerHTML = icon('image', 28);
+              if (urlInp) urlInp.value = '';
+              if (cHint) cHint.textContent = 'Esta fuente no incluía portada. Pulsa «Buscar portada» o pega una imagen con Ctrl+V.';
             }
-            statusEl.textContent = `Datos aplicados desde ${picked.source}. Ya puedes ajustar precio o guardar.`;
+
+            statusEl.textContent = picked.coverUrl
+              ? `Datos y portada aplicados desde ${picked.source}.`
+              : `Datos aplicados desde ${picked.source}. Añade la portada con «Buscar portada» o Ctrl+V.`;
             resultsEl.classList.add('hidden');
-            showToast('Datos y portada rellenados.', 'sage');
+            showToast(picked.coverUrl ? 'Datos y portada rellenados.' : 'Datos rellenados (falta portada).', 'sage');
           });
         });
       } catch {
+        if (mySeq !== lookupSeq || !document.body.contains(statusEl)) return;
         statusEl.textContent = 'No se pudo consultar la base de libros ahora mismo. Comprueba tu conexión.';
       }
     };
